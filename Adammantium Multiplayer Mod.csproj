@@ -358,6 +358,7 @@
       <DependentUpon>AMPResources.cs</DependentUpon>
     </Compile>
     <Compile Include="Datatypes\PermissionLevel.cs" />
+    <Compile Include="Debug\LogUploader.cs" />
     <Compile Include="Network\Packets\Implementation\ModerationVoteKickPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ModerationKickPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ModerationBanPacket.cs" />

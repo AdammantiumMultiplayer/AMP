@@ -1,5 +1,6 @@
 ﻿using System;
 using AMP.Data;
+using AMP.Debugging;
 using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.SupportFunctions;
@@ -132,62 +133,83 @@ namespace AMP {
             
             ModManager.clientSync?.UpdateRecordingThreshold(); // Keeps a temporary mute (microphone icon) active
         }
-        
-        [ModOptionCategory("Voice Chat", 3)]
-        [ModOptionOrder(260)]
-        [ModOption("Test Microphone", saveValue = false)]
-        [ModOptionButton()]
-        public static void TestMicrophone(bool active) {
-            if (active && (vr == null || !MicrophonePermission.CheckAndLog())) return;
-            if (active) {
-                Transform parent = menu.contentArea.transform.Find("Options Scroll View").Find("Viewport").Find("Options Content").Find("Test Microphone").Find("Options Button").transform;
-                
-                GameObject gobj = new GameObject("bar");
-                gobj.transform.SetParent(parent);
-                microphoneTesterParent = gobj.AddComponent<RectTransform>();
-                microphoneTesterParent.localScale = Vector2.one;
-                microphoneTesterParent.sizeDelta = new Vector2(500, 40);
-                microphoneTesterParent.localPosition = new Vector3(0, -40, 0);
-                microphoneTesterParent.localEulerAngles = Vector3.zero;
-                Image img = gobj.AddComponent<Image>();
-                img.color = Color.gray;
-                
-                gobj = new GameObject("fill");
-                gobj.transform.SetParent(microphoneTesterParent.transform);
-                microphoneTesterBar = gobj.AddComponent<RectTransform>();
-                microphoneTesterBar.localScale = Vector2.one;
-                microphoneTesterBar.sizeDelta = new Vector2(0, 40);
-                microphoneTesterBar.localPosition = new Vector3(-250, 0, 0);
-                microphoneTesterBar.localEulerAngles = Vector3.zero;
-                microphoneTesterBarImage = gobj.AddComponent<Image>();
-                microphoneTesterBarImage.color = Color.red;
 
-                gobj = new GameObject("threshold");
-                gobj.transform.SetParent(microphoneTesterParent.transform);
-                microphoneTesterThreshold = gobj.AddComponent<RectTransform>();
-                microphoneTesterThreshold.localScale = Vector2.one;
-                microphoneTesterThreshold.sizeDelta = new Vector2(5, 40);
-                microphoneTesterThreshold.localPosition = new Vector3(-250 + (_RecordingCutoffVolume * 500), 0, 0);
-                microphoneTesterThreshold.localEulerAngles = Vector3.zero;
-                img = gobj.AddComponent<Image>();
-                img.color = Color.black;
+		[ModOptionCategory("Voice Chat", 3)]
+		[ModOptionOrder(260)]
+		[ModOption("Test Microphone", saveValue = false)]
+		[ModOptionButton()]
+		public static void TestMicrophone(bool active) {
+			if(active && (vr == null || !MicrophonePermission.CheckAndLog())) return;
+			if(active) {
+				Transform parent = menu.contentArea.transform.Find("Options Scroll View").Find("Viewport").Find("Options Content").Find("Test Microphone").Find("Options Button").transform;
 
-                vr.SetDevice(currentRecordingDevice);
-                vr.Start();
-            } else {
-                if (microphoneTesterParent != null) {
-                    microphoneTesterThreshold = null;
-                    microphoneTesterBar = null;
-                    microphoneTesterBarImage = null;
-                    GameObject.Destroy(microphoneTesterParent.gameObject);
-                    microphoneTesterParent = null;
-                }
-                
-                if (vr != null) {
-                    vr.Stop();
-                }
-            }
+				GameObject gobj = new GameObject("bar");
+				gobj.transform.SetParent(parent);
+				microphoneTesterParent = gobj.AddComponent<RectTransform>();
+				microphoneTesterParent.localScale = Vector2.one;
+				microphoneTesterParent.sizeDelta = new Vector2(500, 40);
+				microphoneTesterParent.localPosition = new Vector3(0, -40, 0);
+				microphoneTesterParent.localEulerAngles = Vector3.zero;
+				Image img = gobj.AddComponent<Image>();
+				img.color = Color.gray;
+
+				gobj = new GameObject("fill");
+				gobj.transform.SetParent(microphoneTesterParent.transform);
+				microphoneTesterBar = gobj.AddComponent<RectTransform>();
+				microphoneTesterBar.localScale = Vector2.one;
+				microphoneTesterBar.sizeDelta = new Vector2(0, 40);
+				microphoneTesterBar.localPosition = new Vector3(-250, 0, 0);
+				microphoneTesterBar.localEulerAngles = Vector3.zero;
+				microphoneTesterBarImage = gobj.AddComponent<Image>();
+				microphoneTesterBarImage.color = Color.red;
+
+				gobj = new GameObject("threshold");
+				gobj.transform.SetParent(microphoneTesterParent.transform);
+				microphoneTesterThreshold = gobj.AddComponent<RectTransform>();
+				microphoneTesterThreshold.localScale = Vector2.one;
+				microphoneTesterThreshold.sizeDelta = new Vector2(5, 40);
+				microphoneTesterThreshold.localPosition = new Vector3(-250 + (_RecordingCutoffVolume * 500), 0, 0);
+				microphoneTesterThreshold.localEulerAngles = Vector3.zero;
+				img = gobj.AddComponent<Image>();
+				img.color = Color.black;
+
+				vr.SetDevice(currentRecordingDevice);
+				vr.Start();
+			} else {
+				if(microphoneTesterParent != null) {
+					microphoneTesterThreshold = null;
+					microphoneTesterBar = null;
+					microphoneTesterBarImage = null;
+					GameObject.Destroy(microphoneTesterParent.gameObject);
+					microphoneTesterParent = null;
+				}
+
+				if(vr != null) {
+					vr.Stop();
+				}
+			}
+		}
+
+		public static ModOptionParameter[] UploadValues() {
+            return new ModOptionParameter[] { new ModOptionInt("Upload", 0) };
         }
+		[ModOptionCategory("Reporting", 4)]
+		[ModOptionOrder(400)]
+		[ModOption("Send Player.log", saveValue = false, valueSourceName = nameof(UploadValues))]
+		[ModOptionButton()]
+		[ModOptionApplyOnPress()]
+		public static void SendPlayerLog(int _) {
+			ModManager.instance?.StartCoroutine(LogUploader.UploadPlayerLog(false));
+		}
+		
+		[ModOptionCategory("Reporting", 4)]
+		[ModOptionOrder(410)]
+		[ModOption("Send previous Player.log", saveValue = false, valueSourceName = nameof(UploadValues))]
+		[ModOptionButton()]
+		[ModOptionApplyOnPress()]
+		public static void SendPreviousPlayerLog(int _) {
+			ModManager.instance?.StartCoroutine(LogUploader.UploadPlayerLog(true));
+		}
 
 
         internal static bool _ShowMenu = false;
