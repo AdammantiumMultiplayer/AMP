@@ -271,7 +271,9 @@ namespace AMP.GameInteraction.Components {
                 }
 
                 if(notifyServer) {
-                    new PaperUIClosePacket(data.identifier).SendToServerReliable();
+					if(ModManager.clientInstance != null) {
+						new PaperUIClosePacket(data.identifier).SendToServerReliable();
+					}
                 }
             }
 
@@ -442,9 +444,13 @@ namespace AMP.GameInteraction.Components {
 
         #region Buttons
         private void OnButtonPressed(string action) {
-            if(closing || data == null) return;
+			if(closing || data == null) return;
 
-            new ActionButtonPressedPacket(data.identifier, action).SendToServerReliable();
+			if(ModManager.clientInstance != null) {
+				new ActionButtonPressedPacket(data.identifier, action).SendToServerReliable();
+			}else{
+				Close(data.identifier, false);
+			}
 
             // No double clicks, the server decides if the paper closes
             SetButtonsInteractable(false);
