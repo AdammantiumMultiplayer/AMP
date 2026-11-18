@@ -88,6 +88,10 @@ namespace AMP.Network.Data.Sync {
             rotationY = p.rotationY;
         }
         
+        internal override void ApplyQueuedPosition() {
+            ApplyPositionToCreature();
+        }
+
         internal void ApplyPositionToCreature() {
             if (creature == null) return;
             if (networkCreature == null) this.StartNetworking();

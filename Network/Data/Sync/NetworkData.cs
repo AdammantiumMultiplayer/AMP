@@ -1,5 +1,7 @@
 ﻿using AMP.Data;
+using AMP.Threading;
 using System;
+using System.Threading;
 using UnityEngine;
 
 namespace AMP.Network.Data.Sync {
@@ -17,6 +19,27 @@ namespace AMP.Network.Data.Sync {
         public void RecalculateDataTimestamp() {
             dataTimestamp = GetDataTimestamp();
         }
+
+        #region Queued position apply
+        // Only one apply per object waits for the main thread, it uses the newest data
+        private int positionApplyQueued = 0;
+        private Action positionApplyAction;
+
+        internal void QueuePositionApply() {
+            if(Interlocked.Exchange(ref positionApplyQueued, 1) == 1) return;
+
+            if(positionApplyAction == null) positionApplyAction = RunQueuedPositionApply;
+            Dispatcher.Enqueue(positionApplyAction);
+        }
+
+        private void RunQueuedPositionApply() {
+            // Reset first, so a packet coming in meanwhile gets queued again
+            Interlocked.Exchange(ref positionApplyQueued, 0);
+            ApplyQueuedPosition();
+        }
+
+        internal virtual void ApplyQueuedPosition() { }
+        #endregion
 
         public static float GetCompensationFactor(long originalDataTimestamp) {
             // 0.001f because we are using Milliseconds

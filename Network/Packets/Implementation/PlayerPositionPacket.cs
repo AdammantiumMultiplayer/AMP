@@ -68,9 +68,7 @@ namespace AMP.Network.Packets.Implementation {
                 PlayerNetworkData pnd = ModManager.clientSync.syncData.players[playerId];
                 pnd.Apply(this);
 
-                Dispatcher.Enqueue(() => {
-                    ModManager.clientSync.MovePlayer(pnd);
-                });
+                pnd.QueuePositionApply();
             }
             return true;
         }
