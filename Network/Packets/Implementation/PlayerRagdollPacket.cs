@@ -121,9 +121,7 @@ namespace AMP.Network.Packets.Implementation {
 
                 pnd.Apply(this);
 
-                Dispatcher.Enqueue(() => {
-                    ModManager.clientSync.MovePlayer(pnd);
-                });
+                pnd.QueuePositionApply();
             }
             return true;
         }

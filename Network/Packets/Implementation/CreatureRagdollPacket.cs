@@ -86,9 +86,7 @@ namespace AMP.Network.Packets.Implementation {
 
                 cnd.Apply(this);
 
-                Dispatcher.Enqueue(() => {
-                    cnd.ApplyPositionToCreature();
-                });
+                cnd.QueuePositionApply();
             }
             return true;
         }

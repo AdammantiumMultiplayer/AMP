@@ -58,9 +58,7 @@ namespace AMP.Network.Packets.Implementation {
 
                 itemNetworkData.Apply(this);
 
-                Dispatcher.Enqueue(() => {
-                    itemNetworkData.ApplyPositionToItem();
-                });
+                itemNetworkData.QueuePositionApply();
             }
             return true;
         }

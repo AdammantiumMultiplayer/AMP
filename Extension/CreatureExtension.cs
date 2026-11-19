@@ -166,21 +166,26 @@ namespace AMP.Extension {
 
         private static void ReadRagdollInto(this Creature creature, Vector3[] positions, Quaternion[] rotations, Vector3[] velocity, Vector3[] angularVelocity, bool animJawBone, bool readMeshBones) {
             Vector3 origin = creature.transform.position;
+            RagdollPart rootPart = creature.ragdoll.rootPart;
             Ragdoll.Bone jawBone = animJawBone ? creature.ragdoll.GetBone(creature.jaw) : null;
 
             int i = 0;
             foreach (RagdollPart part in creature.ragdoll.parts) {
-                if (part == creature.ragdoll.rootPart) continue;
+                if (part == rootPart) continue;
                 if (i >= positions.Length) break;
 
                 Transform source = (readMeshBones && part.meshBone != null) ? part.meshBone : part.transform;
 
-                positions[i] = source.position - origin;
+                Vector3 position;
+                Quaternion rotation;
+                source.GetPositionAndRotation(out position, out rotation);
 
-                if (animJawBone && jawBone != null && part.bone == jawBone) {
+                positions[i] = position - origin;
+
+                if (jawBone != null && part.bone == jawBone) {
                     rotations[i] = jawBone.animation.rotation;
                 } else {
-                    rotations[i] = source.rotation;
+                    rotations[i] = rotation;
                 }
 
                 if (velocity != null)        velocity[i]        = part.physicBody.velocity;
@@ -212,11 +217,13 @@ namespace AMP.Extension {
         /// <param name="skipParts">Parts that are moved by something else (physics driven), they keep their place in the arrays</param>
         internal static void ApplyRagdoll(this Creature creature, Vector3[] positions, Quaternion[] rotations, HashSet<RagdollPart> skipParts = null) {
             int i = positions.Length - 1;
+            List<RagdollPart> parts = creature.ragdoll.parts;
+            RagdollPart rootPart = creature.ragdoll.rootPart;
             
-            for (int j = creature.ragdoll.parts.Count - 1; j >= 0; j--) { 
-                RagdollPart part = creature.ragdoll.parts[j];
+            for (int j = parts.Count - 1; j >= 0; j--) { 
+                RagdollPart part = parts[j];
 
-                if(part == creature.ragdoll.rootPart) continue;
+                if(part == rootPart) continue;
                 if(skipParts != null && skipParts.Contains(part)) { i--; continue; }
                 //foreach(Ragdoll.Bone bone in creature.ragdoll.bones) {
                 if(positions.Length <= i) continue; // Prevent errors when the supplied vectors dont match the creatures
@@ -236,7 +243,7 @@ namespace AMP.Extension {
 
                 i--;
             }
-            creature.ragdoll.SavePartsPosition();
+            // No Ragdoll.SavePartsPosition() needed, the game saves them itself right before it loads them
         }
 
         /// <param name="new_vectors">Buffer for the smoothed positions, reused as long as the size matches</param>
@@ -252,17 +259,23 @@ namespace AMP.Extension {
             Vector3 origin = creature.transform.position;
             float deltaTime = Time.deltaTime;
 
+            RagdollPart rootPart = creature.ragdoll.rootPart;
+
             int i = 0;
             foreach(RagdollPart part in creature.ragdoll.parts) {
-                if(part == creature.ragdoll.rootPart) continue;
+                if(part == rootPart) continue;
                 if(positions.Length <= i) continue; // Prevent errors when the supplied vectors dont match the creatures
                 /*if(disabled_parts.Contains(part.type)) { // Skip parts that are disabled
                     i++;
                     continue;
                 }*/
 
-                new_vectors[i] = Vector3.SmoothDamp(part.transform.position, positions[i] + origin, ref positionVelocity[i], smoothTime, Mathf.Infinity, deltaTime);
-                new_rots   [i] = QuaternionExtension.SmoothDamp(part.transform.rotation, rotations[i], ref rotationVelocity[i], smoothTime, deltaTime);
+                Vector3 currentPosition;
+                Quaternion currentRotation;
+                part.transform.GetPositionAndRotation(out currentPosition, out currentRotation);
+
+                new_vectors[i] = Vector3.SmoothDamp(currentPosition, positions[i] + origin, ref positionVelocity[i], smoothTime, Mathf.Infinity, deltaTime);
+                new_rots   [i] = QuaternionExtension.SmoothDamp(currentRotation, rotations[i], ref rotationVelocity[i], smoothTime, deltaTime);
                 i++;
             }
             creature.ApplyRagdoll(new_vectors, new_rots, skipParts);
@@ -428,8 +441,9 @@ namespace AMP.Extension {
                 foreach(RagdollPart ignoredPart in part.ignoredParts) {
                     if(ignoredPart == null) continue;
 
+                    Collider[] ignoredColliders = ignoredPart.GetComponentsInChildren<Collider>(true);
                     foreach(Collider collider in partColliders) {
-                        foreach(Collider ignoredCollider in ignoredPart.GetComponentsInChildren<Collider>(true)) {
+                        foreach(Collider ignoredCollider in ignoredColliders) {
                             Physics.IgnoreCollision(collider, ignoredCollider, true);
                         }
                     }
