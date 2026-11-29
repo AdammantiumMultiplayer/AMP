@@ -104,13 +104,18 @@ namespace AMP {
 
         private static void EventManager_onItemSpawn(Item item) {
             if(ModManager.clientInstance == null) return;
-            if(ModManager.clientSync     == null) return;
+            ClientSync sync = ModManager.clientSync;
+            if(sync == null || item == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
 
-            //ModManager.clientSync.SyncItemIfNotAlready(item);
+            float spawnTime = item.spawnTime;
             Dispatcher.Enqueue(() => {
-                ModManager.clientSync.skipRespawning = true;
-                ModManager.clientSync.synchronizationThreadWait = 0f;
+                if(ModManager.clientSync != sync) return;
+                sync.skipRespawning = true;
+                sync.synchronizationThreadWait = 0f;
+
+                // The spell fires the projectile in the spawn callback, after this event.
+                if(item != null && item.spawnTime == spawnTime) sync.SyncItemIfNotAlready(item, projectileOnly: true);
             });
         }
 

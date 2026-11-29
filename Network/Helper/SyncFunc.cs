@@ -21,13 +21,14 @@ namespace AMP.Network.Helper {
         /// <param name="items">Currently known items. Takes the dictionary itself, so not every check has to copy all of its values into a list first</param>
         /// <returns>ID of the found item</returns>
         internal static ItemNetworkData DoesItemAlreadyExist(ItemNetworkData new_item, ConcurrentDictionary<int, ItemNetworkData> items) {
+            if(new_item.isMagicProjectile) return null;
             float dist = getCloneDistance(new_item.dataId);
 
             ItemNetworkData found_item = null;
             float distance = float.MaxValue;
             foreach(KeyValuePair<int, ItemNetworkData> entry in items) {
                 ItemNetworkData item = entry.Value;
-                if(item.dataId.Equals(new_item.dataId)) {
+                if(!item.isMagicProjectile && item.dataId.Equals(new_item.dataId)) {
                     if(item.position.CloserThan(new_item.position, dist)) {
                         float this_distance = item.position.Distance(new_item.position);
                         if(this_distance < distance) {

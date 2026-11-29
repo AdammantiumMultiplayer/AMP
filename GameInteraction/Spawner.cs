@@ -281,8 +281,14 @@ namespace AMP.GameInteraction {
                 */
 
 
+                var sync = ModManager.clientSync;
                 itemData.SpawnAsync((item) => {
                     if(item == null) return;
+                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
+                        !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
+                        item.Despawn();
+                        return;
+                    }
                     //if(ModManager.clientSync.syncData.items.ContainsKey(itemSync.networkedId) && ModManager.clientSync.syncData.items[itemSync.networkedId].clientsideItem != item) {
                     //    item.Despawn();
                     //    return;

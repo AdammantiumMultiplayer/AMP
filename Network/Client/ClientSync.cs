@@ -17,6 +17,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using ThunderRoad;
 using UnityEngine;
@@ -26,6 +27,7 @@ using Item = ThunderRoad.Item;
 namespace AMP.Network.Client {
     internal class ClientSync : MonoBehaviour {
         internal SyncData syncData = new SyncData();
+        private readonly ConditionalWeakTable<Item, ItemNetworkData> localProjectiles = new ConditionalWeakTable<Item, ItemNetworkData>();
 
         private CancellationTokenSource threadCancel = new CancellationTokenSource();
 
@@ -739,30 +741,37 @@ namespace AMP.Network.Client {
             return item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
         }
 
-        internal void SyncItemIfNotAlready(Item item) {
+        internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
             if(item == null) return;
             if(item.data == null) return;
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;
+            if(!ModManager.clientInstance.allowTransmission) return;
+            if(Config.ignoredTypes.Contains(item.data.type)) return;
+
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
+            if(projectileOnly) {
+                if(projectile == null || !item.isActiveAndEnabled) return;
+                if(item.holder != null && item.holder.parentItem != null) return;
+                if(Config.ignoredItems.Contains(item.data.id.ToLower())) return;
+            }
+            if(projectile != null) {
+                if(!projectile.alive) return;
+                if(localProjectiles.TryGetValue(item, out ItemNetworkData existing) && existing.localSpawnTime == item.spawnTime) return;
+            }
             if(!Item.allActive.Contains(item)) return;
             if(item.GetComponent<NetworkItem>() != null) return;
             if(item.GetComponent<PaperUI>() != null) return; // Paper UI is only for this player
-            if(Config.ignoredTypes.Contains(item.data.type)) return;
-            if(!ModManager.clientInstance.allowTransmission) return;
             if(item.isBrokenPiece) return;
             if(IsSkillCrystal(item)) return;
             if(!LevelInfo.IsInActiveArea(item.transform.position)) return;
 
-            //foreach(ItemNetworkData sync in ModManager.clientSync.syncData.items.Values) {
-            //    if(item.Equals(sync.clientsideItem)) {
-            //        return;
-            //    }
-            //}
-
             ItemNetworkData itemSync = new ItemNetworkData() {
-                dataId = item.data.id,
+                dataId = projectile?.imbueSpellCastCharge?.id ?? item.data.id,
                 category = item.data.type,
                 clientsideItem = item,
+                isMagicProjectile = projectile != null,
+                localSpawnTime = item.spawnTime,
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles
             };
@@ -793,6 +802,10 @@ namespace AMP.Network.Client {
             Log.Debug(Defines.CLIENT, $"Found new item {item.data.id} ({itemSync.clientsideId}) - Trying to sync...");
 
             ModManager.clientSync.syncData.items.TryAdd(-itemSync.clientsideId, itemSync);
+            if(itemSync.isMagicProjectile) {
+                localProjectiles.Remove(item);
+                localProjectiles.Add(item, itemSync);
+            }
 
             new ItemSpawnPacket(itemSync).SendToServerReliable();
         }
