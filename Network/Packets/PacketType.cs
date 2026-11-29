@@ -54,6 +54,7 @@
 
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
+        METEOR_IMPACT,
 
         MOD_LIST                    = 110,
         
