@@ -249,6 +249,7 @@
     <Compile Include="Network\Packets\Implementation\ItemSnapPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemOwnerPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemPositionPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\ItemPenetrationPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemDespawnPacket.cs" />
     <Compile Include="Network\Packets\Implementation\MagicChargePacket.cs" />
     <Compile Include="Network\Packets\Implementation\MagicSetPacket.cs" />

@@ -543,7 +543,7 @@ namespace AMP.Network.Client {
                 if(networkItem == null) continue;
                 if(!networkItem.IsSending()) continue;
 
-                if(SyncFunc.hasItemMoved(ind)) {
+                if(networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
                 }

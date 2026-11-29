@@ -226,6 +226,9 @@ namespace AMP.Network.Server {
                 if(entry.Value.holdingStates != null && entry.Value.holdingStates.Length > 0) {
                     netamiteServer.SendTo(client, new ItemSnapPacket(entry.Value));
                 }
+                lock(entry.Value) {
+                    if(entry.Value.penetration != null) netamiteServer.SendTo(client, entry.Value.penetration);
+                }
             }
 
             netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
@@ -245,11 +248,18 @@ namespace AMP.Network.Server {
         }
 
         public void UpdateItemOwner(ItemNetworkData itemNetworkData, ClientData newOwner) {
-            item_owner.TryGetValue(itemNetworkData.networkedId, out int oldOwnerId);
-            item_owner[itemNetworkData.networkedId] = newOwner.ClientId;
+            int oldOwnerId;
+            lock(itemNetworkData) {
+                item_owner.TryGetValue(itemNetworkData.networkedId, out oldOwnerId);
+                item_owner[itemNetworkData.networkedId] = newOwner.ClientId;
+                if(oldOwnerId != newOwner.ClientId && itemNetworkData.penetration != null) {
+                    itemNetworkData.penetration = null;
+                    netamiteServer.SendToAll(new ItemPenetrationPacket(itemNetworkData.networkedId));
+                }
 
-            netamiteServer.SendTo(newOwner, new ItemOwnerPacket(itemNetworkData.networkedId, true));
-            netamiteServer.SendToAllExcept(new ItemOwnerPacket(itemNetworkData.networkedId, false), newOwner.ClientId);
+                netamiteServer.SendTo(newOwner, new ItemOwnerPacket(itemNetworkData.networkedId, true));
+                netamiteServer.SendToAllExcept(new ItemOwnerPacket(itemNetworkData.networkedId, false), newOwner.ClientId);
+            }
 
             if(oldOwnerId != newOwner.ClientId) {
                 if(oldOwnerId > 0)

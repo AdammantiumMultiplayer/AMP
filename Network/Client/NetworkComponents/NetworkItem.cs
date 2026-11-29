@@ -4,6 +4,7 @@ using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data;
 using AMP.Network.Data.Sync;
+using AMP.Network.Helper;
 using AMP.Network.Packets.Implementation;
 using Netamite.Helper;
 using System;
@@ -17,9 +18,15 @@ namespace AMP.Network.Client.NetworkComponents {
         internal ItemNetworkData itemNetworkData;
         
         private bool isKinematicItem = false;
+        private ItemPenetrationPacket sentPenetration;
+        private Ragdoll embeddedRagdoll;
+        private bool wasKinematicBeforeEmbedding;
         
         internal void Init(ItemNetworkData itemNetworkData) {
-            if(this.itemNetworkData != itemNetworkData) registeredEvents = false;
+            if(this.itemNetworkData != itemNetworkData) {
+                registeredEvents = false;
+                sentPenetration = null;
+            }
             this.itemNetworkData = itemNetworkData;
             
             targetPos = itemNetworkData.position;
@@ -61,12 +68,16 @@ namespace AMP.Network.Client.NetworkComponents {
         internal int lastTime = 0;
         public override void ManagedUpdate() {
             try {
-                if (IsSending()) return;
-                if (itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0) return;
+                if (IsSending() || itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0) {
+                    ClearEmbeddedCollision();
+                    return;
+                }
                 if (transform == null) return;
             }catch(NullReferenceException) {
                 return;
             }
+            if(ApplyEmbeddedPose()) return;
+            if(ClearEmbeddedCollision()) UpdateItem();
             
             if(itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY) {
                 if(lastTime > 0) UpdateItem();
@@ -99,6 +110,76 @@ namespace AMP.Network.Client.NetworkComponents {
                     transform.position = targetPos;
                 }
             }
+        }
+
+        internal bool SendPenetration() {
+            RagdollPart part = FindEmbeddedPart();
+            if(part != null && SyncFunc.GetCreature(part.ragdoll?.creature, out var type, out int id) &&
+               type == Datatypes.ItemHolderType.CREATURE && id > 0) {
+                Transform parent = part.transform;
+                Vector3 position = parent.InverseTransformPoint(item.transform.position);
+                Quaternion rotation = Quaternion.Inverse(parent.rotation) * item.transform.rotation;
+                string partName = part.name;
+                if(sentPenetration != null && sentPenetration.creatureId == id && sentPenetration.partName == partName &&
+                   (sentPenetration.position - position).sqrMagnitude < 0.0001f &&
+                   Quaternion.Angle(sentPenetration.rotation, rotation) < Config.REQUIRED_ROTATION_DISTANCE) return false;
+
+                sentPenetration = new ItemPenetrationPacket(itemNetworkData.networkedId, id, partName, position, rotation);
+                sentPenetration.SendToServerReliable();
+                return true;
+            }
+
+            if(sentPenetration == null) return false;
+            sentPenetration = null;
+            new ItemPenetrationPacket(itemNetworkData.networkedId).SendToServerReliable();
+            return true;
+        }
+
+        private RagdollPart FindEmbeddedPart() {
+            if(item == null || !item.isPenetrating || item.holder != null || item.mainHandler != null || item.isTelekinesisGrabbed) return null;
+
+            foreach(CollisionHandler handler in item.collisionHandlers) {
+                if(handler == null || handler.collisions == null) continue;
+                foreach(CollisionInstance collision in handler.collisions) {
+                    if(collision != null && collision.damageStruct.damageType == DamageType.Pierce &&
+                       !collision.damageStruct.penetrationFromThrow &&
+                       collision.damageStruct.penetration != DamageStruct.Penetration.None &&
+                       collision.damageStruct.penetrationJoint != null && collision.damageStruct.hitRagdollPart != null) {
+                        return collision.damageStruct.hitRagdollPart;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private bool ApplyEmbeddedPose() {
+            ItemPenetrationPacket penetration = itemNetworkData.penetration;
+            var sync = ModManager.clientSync;
+            if(penetration == null || item == null || item.mainHandler != null || item.holder != null || sync == null ||
+               !sync.syncData.creatures.TryGetValue(penetration.creatureId, out CreatureNetworkData target) || target.creature == null) return false;
+
+            Ragdoll ragdoll = target.creature.ragdoll;
+            RagdollPart part = ragdoll?.GetPartByName(penetration.partName);
+            if(part == null || !part.gameObject.activeInHierarchy) return false;
+
+            if(item.ignoredRagdoll != ragdoll) item.IgnoreRagdollCollision(ragdoll);
+            if(ReferenceEquals(embeddedRagdoll, null)) wasKinematicBeforeEmbedding = item.physicBody.isKinematic;
+            embeddedRagdoll = ragdoll;
+            if(!item.physicBody.isKinematic) item.physicBody.isKinematic = true;
+            if(item.physicBody.useGravity) item.physicBody.useGravity = false;
+            Transform anchor = part.transform;
+            item.physicBody.Teleport(anchor.TransformPoint(penetration.position), anchor.rotation * penetration.rotation);
+            return true;
+        }
+
+        private bool ClearEmbeddedCollision() {
+            if(ReferenceEquals(embeddedRagdoll, null)) return false;
+            if(item != null) {
+                if(item.ignoredRagdoll == embeddedRagdoll) item.ResetRagdollCollision();
+                if(item.mainHandler == null && item.holder == null) item.physicBody.isKinematic = wasKinematicBeforeEmbedding;
+            }
+            embeddedRagdoll = null;
+            return true;
         }
         
         #region Register Events
@@ -176,6 +257,7 @@ namespace AMP.Network.Client.NetworkComponents {
         
         #region Unregister Events
         public override void ManagedOnDisable() {
+            ClearEmbeddedCollision();
             UnregisterEvents();
         }
         
@@ -265,6 +347,8 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal void UpdateItem() {
             bool owner = IsSending();
+            if(!owner) sentPenetration = null;
+            if(owner || itemNetworkData.penetration == null) ClearEmbeddedCollision();
             
             if(item != null) {
                 bool active = itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY;
@@ -284,7 +368,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 }
                 
                 // Check if the item is active and set the tick rate accordingly
-                if(active && !owner) {
+                if(!owner && (active || itemNetworkData.penetration != null)) {
                     // Item is active and receiving data, we want it to update every frame
                     NetworkComponentManager.SetTickRate(this, 1, ManagedLoops.Update);
                 } else {
