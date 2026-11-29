@@ -812,6 +812,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
+                if(item == null || IsSkillCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {
