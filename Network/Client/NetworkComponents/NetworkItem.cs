@@ -109,7 +109,6 @@ namespace AMP.Network.Client.NetworkComponents {
             RegisterEvents();
         }
         
-        private float lastImbueUpdate = 0;
         private bool registeredEvents = false;
         internal void RegisterEvents() {
             if(registeredEvents) return;
@@ -120,32 +119,30 @@ namespace AMP.Network.Client.NetworkComponents {
             for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
                 Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
                 int index = i;
+                float lastFillUpdate = float.NegativeInfinity;
                 
                 imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
-                    if(spellData != null && eventTime == EventTime.OnStart) {
+                    if(spellData != null && eventTime == EventTime.OnStart && lastFillUpdate <= Time.time - 0.25f) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = Time.time;
                     }
                 };
                 imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnStart) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = float.NegativeInfinity;
                     }
                 };
                 imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnEnd) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount).SendToServerReliable();
+                        lastFillUpdate = amount >= imb.maxEnergy ? Time.time : float.NegativeInfinity;
                     }
                 };
             }

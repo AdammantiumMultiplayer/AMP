@@ -359,32 +359,32 @@ namespace AMP.Network.Data.Sync {
         #endregion
 
         #region Imbues
+        internal bool isApplyingImbue { get; private set; }
+
         internal void Apply(ItemImbuePacket p) {
-            if(clientsideItem == null) return;
+            if(clientsideItem == null || p.index >= clientsideItem.imbues.Count || float.IsNaN(p.amount)) return;
+            Imbue imbue = clientsideItem.imbues[p.index];
+            if(imbue == null) return;
 
-            if(clientsideItem.imbues.Count > p.index) {
-                SpellCastCharge spellCastBase = Catalog.GetData<SpellCastCharge>(p.type, true);
+            isApplyingImbue = true;
+            try {
+                if(p.amount > 0f && (imbue.spellCastBase == null || imbue.spellCastBase.id != p.type)) {
+                    SpellCastCharge spell = Catalog.GetData<SpellCastCharge>(p.type, false);
+                    if(spell == null) {
+                        Log.Err(Defines.CLIENT, $"Couldn't find imbue spell {p.type}.");
+                        return;
+                    }
 
-                if(spellCastBase == null) {// If the client doesnt have the spell, just ignore it
-                    Log.Err(Defines.CLIENT, $"Couldn't find spell {p.type}, please check you mods.");
-                    return;
+                    if(imbue.spellCastBase != null) imbue.UnloadCurrentSpell();
+                    imbue.Transfer(spell, p.amount);
+                    if(imbue.spellCastBase == null) return;
                 }
 
-                //spellCastBase = spellCastBase.Clone();
-
-                Imbue imbue = clientsideItem.imbues[p.index];
-
-                float energy = p.amount - imbue.energy;
-                if(imbue.spellCastBase == null) energy = p.amount;
-                if(imbue.spellCastBase != null && spellCastBase.hashId == imbue.spellCastBase.hashId) {
-                    imbue.UnloadCurrentSpell();
+                if(imbue.energy != p.amount || (p.amount <= 0f && imbue.spellCastBase != null)) {
+                    imbue.SetEnergyInstant(p.amount);
                 }
-                imbue.Transfer(spellCastBase, energy);
-
-                //spellCastBase.Load(imbue, spellCastBase.level);
-
-                //imbue.spellCastBase = spellCastBase;
-                //imbue.energy = energy;
+            } finally {
+                isApplyingImbue = false;
             }
         }
         #endregion
