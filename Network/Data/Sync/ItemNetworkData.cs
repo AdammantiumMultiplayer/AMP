@@ -53,6 +53,7 @@ namespace AMP.Network.Data.Sync {
         internal float bowPullRatio = 0f; // How far the string is drawn, if it's a bow (NetworkBowString)
 
         internal bool isMagicProjectile = false;
+        internal bool useFireStaffEffect;
 
         internal bool isSpawning = false;
 
@@ -68,6 +69,7 @@ namespace AMP.Network.Data.Sync {
             position     = p.position;
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
+            useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
         }
 
         internal void Apply(ItemPositionPacket p) {

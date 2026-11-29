@@ -759,10 +759,12 @@ namespace AMP.Network.Client {
             //    }
             //}
 
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             ItemNetworkData itemSync = new ItemNetworkData() {
                 dataId = item.data.id,
                 category = item.data.type,
                 clientsideItem = item,
+                useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile),
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles
             };
@@ -794,7 +796,7 @@ namespace AMP.Network.Client {
 
             ModManager.clientSync.syncData.items.TryAdd(-itemSync.clientsideId, itemSync);
 
-            new ItemSpawnPacket(itemSync).SendToServerReliable();
+            ItemSpawnPacket.Create(itemSync, projectile).SendToServerReliable();
         }
 
         internal static void EquipItemsForCreature(int id, ItemHolderType holderType) {

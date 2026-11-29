@@ -23,6 +23,7 @@
         ITEM_BREAK,
         ITEM_SLIDE,
         ITEM_BOW_STRING,
+        FIRE_STAFF_PROJECTILE_SPAWN  =  32,
 
         PREPARE_LEVEL_CHANGE        =  40,
         DO_LEVEL_CHANGE,
