@@ -307,7 +307,7 @@ namespace AMP.Network.Client {
                 }
 
                 if(Config.ignoredItems.Contains(item.data.id.ToLower())) continue;
-                if(IsSkillCrystal(item)) continue;
+                if(IsLocalCrystal(item)) continue;
 
                 if(!Config.ignoredTypes.Contains(item.data.type)) {
                     SyncItemIfNotAlready(item);
@@ -733,11 +733,12 @@ namespace AMP.Network.Client {
         }
 
         /// <summary>
-        /// Skill crystals and shards stay local, every player collects their own.
+        /// Crystals and shards stay local, every player collects their own.
         /// With the same level seed they spawn at the same spot for everyone.
         /// </summary>
-        private static bool IsSkillCrystal(Item item) {
-            return item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
+        private static bool IsLocalCrystal(Item item) {
+            return item.data?.type == ItemData.Type.Crystal ||
+                   item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
         }
 
         internal void SyncItemIfNotAlready(Item item) {
@@ -751,7 +752,7 @@ namespace AMP.Network.Client {
             if(Config.ignoredTypes.Contains(item.data.type)) return;
             if(!ModManager.clientInstance.allowTransmission) return;
             if(item.isBrokenPiece) return;
-            if(IsSkillCrystal(item)) return;
+            if(IsLocalCrystal(item)) return;
             if(!LevelInfo.IsInActiveArea(item.transform.position)) return;
 
             //foreach(ItemNetworkData sync in ModManager.clientSync.syncData.items.Values) {
@@ -814,7 +815,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
-                if(item == null || IsSkillCrystal(item)) continue;
+                if(item == null || IsLocalCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {
