@@ -102,7 +102,16 @@ namespace AMP.Network.Packets.Implementation {
                     exisitingSync.clientsideId = 0; // Server had the item already known, so reset that its been spawned by the player
                 }
 
+                ClientSync ownerSync = ModManager.clientSync;
                 Dispatcher.Enqueue(() => {
+                    if(isMagicProjectile && type == MeteorVisuals.ItemId) {
+                        if(ModManager.clientSync != ownerSync) return;
+                        Item meteor = exisitingSync.clientsideItem;
+                        if(meteor == null || meteor.spawnTime != exisitingSync.meteorSpawnTime || !meteor.isActiveAndEnabled) {
+                            if(ownerSync.syncData.items.TryRemove(itemId, out _)) new ItemDespawnPacket(itemId).SendToServerReliable();
+                            return;
+                        }
+                    }
                     exisitingSync.StartNetworking();
                 });
             } else { // Item has been spawned by other player or already existed in session
@@ -113,6 +122,16 @@ namespace AMP.Network.Packets.Implementation {
 
                 ItemNetworkData ind = new ItemNetworkData();
                 ind.Apply(this);
+
+                if(ind.isMagicProjectile && ind.dataId == MeteorVisuals.ItemId) {
+                    var sync = ModManager.clientSync;
+                    if(sync.syncData.items.TryAdd(ind.networkedId, ind)) {
+                        Dispatcher.Enqueue(() => {
+                            if(ModManager.clientSync == sync && sync.syncData.items.ContainsKey(ind.networkedId)) Spawner.TrySpawnItem(ind);
+                        });
+                    }
+                    return true;
+                }
 
                 Dispatcher.Enqueue(() => {
                     ThunderRoad.Item item_found = SyncFunc.DoesItemAlreadyExist(ind, ThunderRoad.Item.allActive);
