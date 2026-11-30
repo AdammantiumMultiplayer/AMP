@@ -18,11 +18,14 @@ namespace AMP.Network.Packets.Implementation {
 
         public override bool ProcessClient(NetamiteClient client) {
             Dispatcher.Enqueue(() => {
-                if(!ModManager.clientInstance.allowTransmission && allow && ModManager.clientInstance.clearedItems) {
+                var activeClient = ModManager.clientInstance;
+                if(client == null || !client.IsConnected || activeClient?.netclient != client) return;
+
+                if(!activeClient.allowTransmission && allow && activeClient.clearedItems) {
                     ModManager.clientSync.CleanCollidingItems();
                 }
 
-                ModManager.clientInstance.allowTransmission = allow;
+                activeClient.allowTransmission = allow;
                 Log.Debug(Defines.CLIENT, $"Transmission is now {(allow ? "en" : "dis")}abled");
             });
 

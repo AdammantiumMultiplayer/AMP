@@ -13,7 +13,7 @@ using ThunderRoad.Skill.SpellPower;
 using UnityEngine;
 
 namespace AMP.Network.Client.NetworkComponents {
-    internal class NetworkItem : NetworkPositionRotation {
+    internal partial class NetworkItem : NetworkPositionRotation {
         protected Item item;
         internal ItemNetworkData itemNetworkData;
         
@@ -24,6 +24,8 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal void Init(ItemNetworkData itemNetworkData) {
             if(this.itemNetworkData != itemNetworkData) {
+                UnregisterHeldStabEvents();
+                ClearEmbeddedCollision();
                 registeredEvents = false;
                 sentPenetration = null;
             }
@@ -68,14 +70,17 @@ namespace AMP.Network.Client.NetworkComponents {
         internal int lastTime = 0;
         public override void ManagedUpdate() {
             try {
-                if (IsSending() || itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0) {
+                if (IsSending() || itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0 ||
+                    (embeddedRagdoll != null && item?.mainHandler != null)) {
                     ClearEmbeddedCollision();
+                    UpdateHeldStab();
                     return;
                 }
                 if (transform == null) return;
             }catch(NullReferenceException) {
                 return;
             }
+            UpdateHeldStab();
             if(ApplyEmbeddedPose()) return;
             if(ClearEmbeddedCollision()) UpdateItem();
             
@@ -190,7 +195,6 @@ namespace AMP.Network.Client.NetworkComponents {
             RegisterEvents();
         }
         
-        private float lastImbueUpdate = 0;
         private bool registeredEvents = false;
         internal void RegisterEvents() {
             if(registeredEvents) return;
@@ -201,32 +205,30 @@ namespace AMP.Network.Client.NetworkComponents {
             for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
                 Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
                 int index = i;
+                float lastFillUpdate = float.NegativeInfinity;
                 
                 imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
-                    if(spellData != null && eventTime == EventTime.OnStart) {
+                    if(spellData != null && eventTime == EventTime.OnStart && lastFillUpdate <= Time.time - 0.25f) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = Time.time;
                     }
                 };
                 imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnStart) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = float.NegativeInfinity;
                     }
                 };
                 imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnEnd) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount).SendToServerReliable();
+                        lastFillUpdate = amount >= imb.maxEnergy ? Time.time : float.NegativeInfinity;
                     }
                 };
             }
@@ -234,6 +236,7 @@ namespace AMP.Network.Client.NetworkComponents {
             foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
                 handle.SlidingStateChange += Handle_SlidingStateChange;
             }
+            RegisterHeldStabEvents();
             
             if(IsSending()) {
                 OnHoldStateChanged();
@@ -257,11 +260,12 @@ namespace AMP.Network.Client.NetworkComponents {
         
         #region Unregister Events
         public override void ManagedOnDisable() {
-            ClearEmbeddedCollision();
             UnregisterEvents();
         }
         
         internal void UnregisterEvents() {
+            UnregisterHeldStabEvents();
+            ClearEmbeddedCollision();
             if(!registeredEvents) return;
             
             itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
@@ -343,12 +347,17 @@ namespace AMP.Network.Client.NetworkComponents {
             } else if (itemNetworkData.holdingStates.Length > 0 || holdingStates.Length > 0) { // was held by a creature, but now is not anymore
                 new ItemUnsnapPacket(itemNetworkData).SendToServerReliable();
             }
+            SendHeldStab();
         }
         
         internal void UpdateItem() {
             bool owner = IsSending();
-            if(!owner) sentPenetration = null;
-            if(owner || itemNetworkData.penetration == null) ClearEmbeddedCollision();
+            if(!owner) {
+                sentHeldStab = null;
+                sentPenetration = null;
+            }
+            if(owner || itemNetworkData.penetration == null || item?.mainHandler != null) ClearEmbeddedCollision();
+            UpdateHeldStab();
             
             if(item != null) {
                 bool active = itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY;
@@ -368,7 +377,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 }
                 
                 // Check if the item is active and set the tick rate accordingly
-                if(!owner && (active || itemNetworkData.penetration != null)) {
+                if(!owner && (active || itemNetworkData.heldStab != null || itemNetworkData.penetration != null)) {
                     // Item is active and receiving data, we want it to update every frame
                     NetworkComponentManager.SetTickRate(this, 1, ManagedLoops.Update);
                 } else {

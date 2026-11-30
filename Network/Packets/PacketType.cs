@@ -23,7 +23,8 @@
         ITEM_BREAK,
         ITEM_SLIDE,
         ITEM_BOW_STRING,
-        ITEM_PENETRATION,
+        ITEM_PENETRATION            =  30,
+        ITEM_HELD_STAB              =  31,
 
         PREPARE_LEVEL_CHANGE        =  40,
         DO_LEVEL_CHANGE,
