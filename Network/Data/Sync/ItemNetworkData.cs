@@ -1,4 +1,4 @@
-﻿using AMP.Data;
+using AMP.Data;
 using AMP.Datatypes;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
@@ -244,20 +244,11 @@ namespace AMP.Network.Data.Sync {
 
                 clientsideItem.ResetRagdollCollision();
             } else {
-                // Check that all hands that grab are registered as grabbing
-                int index = 0;
-                foreach(Handle handle in clientsideItem.handles) {
-                    bool isHeld = holdingStates.Where(s => s.holdingIndex == index).ToArray().Length > 0;
-
-                    if(!isHeld) {
-                        handle?.Release();
-                    }
-
-                    index++;
-                }
+                ReleaseStaleGrips();
 
                 // Check that all hands that should grab are grabbing
                 foreach(ItemHoldingState holdingState in holdingStates) {
+                    if(holdingState == null) continue;
                     if(holdingState.holderType == ItemHolderType.ITEM) {
                         if(ModManager.clientSync.syncData.items.ContainsKey(holdingState.holderNetworkId)) {
                             ItemNetworkData ind = ModManager.clientSync.syncData.items[holdingState.holderNetworkId];
@@ -294,52 +285,8 @@ namespace AMP.Network.Data.Sync {
                         if(holdingState.holderType == ItemHolderType.NONE) return;
                         if(creature == null) return;
 
-                        if(holdingState.equipmentSlot == Holder.DrawSlot.None) { // its held in hand
-
-                            for(byte i = 1; i <= clientsideItem.handles.Count; i++) {
-                                Handle handle = clientsideItem.handles[i - 1];
-                                if(i == holdingState.holdingIndex) {
-                                    // Brute Force all other items from that hand to be ungrabbed - Hopefully this finally fixes it
-                                    RagdollHand rh = creature.GetHand(holdingState.holdingSide);
-                                    foreach(Item item in Item.allActive) {
-                                        if(item == clientsideItem) continue; // Stop the item from unsnapping itself and loosing progress
-                                        
-                                        foreach(Handle ihandle in item.handles) {
-                                            if(ihandle == handle) continue;
-                                            if(ihandle.handlers.Contains(rh)) {
-                                                rh.UnGrab(ihandle);
-                                            }
-                                        }
-                                    }
-
-                                    if(!handle.handlers.Contains(rh)) {
-                                        try {
-                                            if(handle.orientations.Count <= holdingState.orientationIndex) holdingState.orientationIndex = 0;
-                                            HandlePose handlePose = null;
-                                            if(handle.orientations.Count > holdingState.orientationIndex) {
-                                                handlePose = handle.orientations[holdingState.orientationIndex];
-                                            }
-                                            if(handlePose != null) {
-                                                try {
-                                                    rh.Grab(handle, handlePose, 0);
-                                                }catch(Exception e) { Log.Err(e); }
-                                            } else {
-                                                try {
-                                                    rh.Grab(handle);
-                                                } catch(Exception e) { Log.Err(e); }
-                                            }
-                                            clientsideItem.IgnoreRagdollCollision(rh.ragdoll);
-                                        } catch(Exception e) {
-                                            Log.Err(e);
-                                        }
-                                    }
-                                } else {
-                                    /*foreach(RagdollHand rh in handle.handlers) {
-                                        rh.UnGrab(false);
-                                    }*/
-                                }
-                            }
-
+                        if(holdingState.equipmentSlot == Holder.DrawSlot.None) {
+                            ApplyGrip(holdingState, creature.GetHand(holdingState.holdingSide));
                             Log.Debug(Defines.CLIENT, $"Grabbed item {dataId} by {name} with hand {holdingState.holdingSide}.");
                         } else { // its in a equipment slot
                                  // Brute Force all other items to be unsnapped - Hopefully this finally fixes it
@@ -357,6 +304,44 @@ namespace AMP.Network.Data.Sync {
                         creature.RefreshCollisionOfGrabbedItems();
                     }
                 }
+            }
+        }
+
+        private void ReleaseStaleGrips() {
+            for(int index = 0; index < clientsideItem.handles.Count; index++) {
+                Handle handle = clientsideItem.handles[index];
+                if(handle == null) continue;
+
+                for(int i = handle.handlers.Count - 1; i >= 0; i--) {
+                    RagdollHand hand = handle.handlers[i];
+                    if(hand == null || hand.grabbedHandle != handle) continue;
+
+                    bool keepGrip = holdingStates.Any(state => state != null && state.holdingIndex == index + 1 &&
+                        state.equipmentSlot == Holder.DrawSlot.None && state.holdingSide == hand.side &&
+                        SyncFunc.GetCreature(state.holderType, state.holderNetworkId, includePlayer: true)?.GetHand(state.holdingSide) == hand);
+                    if(!keepGrip) hand.UnGrab(false);
+                }
+            }
+        }
+
+        private void ApplyGrip(ItemHoldingState state, RagdollHand hand) {
+            int index = state.holdingIndex - 1;
+            if(hand == null || index < 0 || index >= clientsideItem.handles.Count) return;
+            Handle handle = clientsideItem.handles[index];
+            if(handle == null) return;
+
+            HandlePose pose = state.orientationIndex < handle.orientations.Count ? handle.orientations[state.orientationIndex] : null;
+            bool alreadyHolding = hand.grabbedHandle == handle;
+            if(alreadyHolding && (pose == null || hand.gripInfo?.orientation == pose)) return;
+            float axisPosition = alreadyHolding ? hand.gripInfo?.axisPosition ?? 0f : 0f;
+
+            try {
+                if(hand.grabbedHandle != null) hand.UnGrab(false);
+                if(pose != null) hand.Grab(handle, pose, axisPosition);
+                else hand.Grab(handle);
+                clientsideItem.IgnoreRagdollCollision(hand.ragdoll);
+            } catch(Exception e) {
+                Log.Err(e);
             }
         }
         #endregion
