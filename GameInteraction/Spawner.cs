@@ -231,8 +231,11 @@ namespace AMP.GameInteraction {
 
             itemNetworkData.isSpawning = true;
 
+            bool isMeteor = itemNetworkData.isMagicProjectile && itemNetworkData.dataId == MeteorVisuals.ItemId;
             ItemData itemData = null;
-            if(itemNetworkData.isMagicProjectile) {
+            if(isMeteor) {
+                itemData = MeteorVisuals.GetItemData();
+            } else if(itemNetworkData.isMagicProjectile) {
                 SpellCastProjectile spellCastProjectile = Catalog.GetData<SpellData>(itemNetworkData.dataId) as SpellCastProjectile;
                 if(spellCastProjectile != null) {
                     itemData = spellCastProjectile.projectileData;
@@ -243,7 +246,7 @@ namespace AMP.GameInteraction {
 
             
 
-            if(itemData == null) { // If the client doesnt have the item, just spawn a sword (happens when mod is not installed)
+            if(itemData == null && !isMeteor) { // If the client doesnt have the item, just spawn a sword (happens when mod is not installed)
                 string replacement = "";
 
                 replacement = DataReplacementFinder.FindItemReplacement(itemNetworkData.category, itemNetworkData.dataId);
@@ -283,6 +286,7 @@ namespace AMP.GameInteraction {
 
                 var sync = ModManager.clientSync;
                 itemData.SpawnAsync((item) => {
+                    if(isMeteor) itemNetworkData.isSpawning = false;
                     if(item == null) return;
                     if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
                         !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
@@ -312,7 +316,14 @@ namespace AMP.GameInteraction {
 
                     //item.lastInteractionTime = Time.time;
 
-                    if(itemNetworkData.isMagicProjectile) {
+                    if(isMeteor) {
+                        // The caster owns the collision. The replica only follows the synced pose.
+                        item.physicBody.isKinematic = true;
+                        item.SetColliders(false, force: true);
+                        item.mainCollisionHandler.active = false;
+                        ItemMagicAreaProjectile meteor = item.GetComponentInChildren<ItemMagicAreaProjectile>(true);
+                        if(meteor != null && !itemNetworkData.meteorImpacted) item.gameObject.AddComponent<MeteorVisuals>().PlayFlight(meteor);
+                    } else if(itemNetworkData.isMagicProjectile) {
                         ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>();
                         ItemMagicAreaProjectile areaProjectile = item.GetComponentInChildren<ItemMagicAreaProjectile>();
                         if(projectile != null || areaProjectile != null) {
@@ -328,14 +339,8 @@ namespace AMP.GameInteraction {
                                 projectile.imbueEnergyTransfered = spellCastProjectile.projectileImbueEnergyTransferred;
                                 projectile.imbueSpellCastCharge = spellCastProjectile;
 
-                                // BIG NO NO, i dont want to start doing custom code for each spell... maybe its getting streamlined in the future?
-                                // For now this is required for fire merge meteor spell
-                                EffectData ed = spellData.GetFieldValue<EffectData>("meteorEffectData");
-                                if(ed != null) {
-                                    projectile.Fire(Vector3.one, ed);
-                                } else {
-                                    projectile.Fire(Vector3.one, spellCastProjectile.imbueUseProjectileEffectData);
-                                }
+                                EffectData effect = spellData.GetFieldValue<EffectData>("meteorEffectData") ?? spellCastProjectile.imbueUseProjectileEffectData;
+                                projectile.Fire(Vector3.one, effect);
                             }
                         }
                     }

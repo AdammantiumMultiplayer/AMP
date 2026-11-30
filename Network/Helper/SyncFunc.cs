@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.GameInteraction.Components;
 using AMP.Logging;
 using AMP.Network.Client;
@@ -22,13 +23,15 @@ namespace AMP.Network.Helper {
         /// <returns>ID of the found item</returns>
         internal static ItemNetworkData DoesItemAlreadyExist(ItemNetworkData new_item, ConcurrentDictionary<int, ItemNetworkData> items) {
             if(new_item.isMagicProjectile) return null;
+            if(new_item.dataId == MeteorVisuals.ItemId) return null;
             float dist = getCloneDistance(new_item.dataId);
 
             ItemNetworkData found_item = null;
             float distance = float.MaxValue;
             foreach(KeyValuePair<int, ItemNetworkData> entry in items) {
                 ItemNetworkData item = entry.Value;
-                if(!item.isMagicProjectile && item.dataId.Equals(new_item.dataId)) {
+                if(item.dataId.Equals(new_item.dataId)) {
+                    if(item.isMagicProjectile) continue;
                     if(item.position.CloserThan(new_item.position, dist)) {
                         float this_distance = item.position.Distance(new_item.position);
                         if(this_distance < distance) {

@@ -108,6 +108,7 @@ namespace AMP {
             if(sync == null || item == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
 
+            MeteorVisuals.WatchImpact(item, sync);
             float spawnTime = item.spawnTime;
             Dispatcher.Enqueue(() => {
                 if(ModManager.clientSync != sync) return;

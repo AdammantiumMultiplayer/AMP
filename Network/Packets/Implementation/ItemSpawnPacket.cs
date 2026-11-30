@@ -47,7 +47,20 @@ namespace AMP.Network.Packets.Implementation {
                   , position:     ind.position
                   , rotation:     ind.rotation
                   , isMagicProjectile: ind.isMagicProjectile
-                  ) { }
+                  ) {
+
+            ItemMagicProjectile projectile = ind.clientsideItem?.GetComponentInChildren<ItemMagicProjectile>(true);
+            if(projectile != null) {
+                if(projectile.imbueSpellCastCharge != null) {
+                    //Log.Debug(projectile.imbueSpellCastCharge.GetFieldValue("meteorEffectId"));
+
+                    SpellData spellData = projectile.imbueSpellCastCharge;
+                    this.type = spellData.id;
+                }
+                this.isMagicProjectile = true;
+            }
+            //Log.Debug(type);
+        }
 
         public override bool ProcessClient(NetamiteClient client) {
             bool already_existed_on_server = false;

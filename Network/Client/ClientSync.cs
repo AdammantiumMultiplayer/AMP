@@ -545,6 +545,7 @@ namespace AMP.Network.Client {
                 if(networkItem == null) continue;
                 if(!networkItem.IsSending()) continue;
 
+                networkItem.SendHeldStab();
                 if(SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
@@ -744,12 +745,12 @@ namespace AMP.Network.Client {
         internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
             if(item == null) return;
             if(item.data == null) return;
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
             if(Config.ignoredTypes.Contains(item.data.type)) return;
 
-            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             if(projectileOnly) {
                 if(projectile == null || !item.isActiveAndEnabled) return;
                 if(item.holder != null && item.holder.parentItem != null) return;
@@ -825,6 +826,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
+                if(item == null || IsSkillCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {

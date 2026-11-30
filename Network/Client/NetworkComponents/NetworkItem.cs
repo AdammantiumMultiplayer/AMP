@@ -12,14 +12,17 @@ using ThunderRoad.Skill.SpellPower;
 using UnityEngine;
 
 namespace AMP.Network.Client.NetworkComponents {
-    internal class NetworkItem : NetworkPositionRotation {
+    internal partial class NetworkItem : NetworkPositionRotation {
         protected Item item;
         internal ItemNetworkData itemNetworkData;
         
         private bool isKinematicItem = false;
         
         internal void Init(ItemNetworkData itemNetworkData) {
-            if(this.itemNetworkData != itemNetworkData) registeredEvents = false;
+            if(this.itemNetworkData != itemNetworkData) {
+                UnregisterHeldStabEvents();
+                registeredEvents = false;
+            }
             this.itemNetworkData = itemNetworkData;
             
             targetPos = itemNetworkData.position;
@@ -60,6 +63,7 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal int lastTime = 0;
         public override void ManagedUpdate() {
+            UpdateHeldStab();
             try {
                 if (IsSending()) return;
                 if (itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0) return;
@@ -109,7 +113,6 @@ namespace AMP.Network.Client.NetworkComponents {
             RegisterEvents();
         }
         
-        private float lastImbueUpdate = 0;
         private bool registeredEvents = false;
         internal void RegisterEvents() {
             if(registeredEvents) return;
@@ -120,32 +123,30 @@ namespace AMP.Network.Client.NetworkComponents {
             for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
                 Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
                 int index = i;
+                float lastFillUpdate = float.NegativeInfinity;
                 
                 imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
-                    if(spellData != null && eventTime == EventTime.OnStart) {
+                    if(spellData != null && eventTime == EventTime.OnStart && lastFillUpdate <= Time.time - 0.25f) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = Time.time;
                     }
                 };
                 imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnStart) {
                         new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        lastFillUpdate = float.NegativeInfinity;
                     }
                 };
                 imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0) return;
-                    if(lastImbueUpdate > Time.time - 0.25) return;
+                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
                     
                     if(spellData != null && eventTime == EventTime.OnEnd) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastImbueUpdate = Time.time;
+                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount).SendToServerReliable();
+                        lastFillUpdate = amount >= imb.maxEnergy ? Time.time : float.NegativeInfinity;
                     }
                 };
             }
@@ -153,6 +154,7 @@ namespace AMP.Network.Client.NetworkComponents {
             foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
                 handle.SlidingStateChange += Handle_SlidingStateChange;
             }
+            RegisterHeldStabEvents();
             
             if(IsSending()) {
                 OnHoldStateChanged();
@@ -180,6 +182,7 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         internal void UnregisterEvents() {
+            UnregisterHeldStabEvents();
             if(!registeredEvents) return;
             
             itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
@@ -261,10 +264,13 @@ namespace AMP.Network.Client.NetworkComponents {
             } else if (itemNetworkData.holdingStates.Length > 0 || holdingStates.Length > 0) { // was held by a creature, but now is not anymore
                 new ItemUnsnapPacket(itemNetworkData).SendToServerReliable();
             }
+            SendHeldStab();
         }
         
         internal void UpdateItem() {
             bool owner = IsSending();
+            if(!owner) sentHeldStab = null;
+            UpdateHeldStab();
             
             if(item != null) {
                 bool active = itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY;
@@ -284,7 +290,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 }
                 
                 // Check if the item is active and set the tick rate accordingly
-                if(active && !owner) {
+                if(!owner && (active || itemNetworkData.heldStab != null)) {
                     // Item is active and receiving data, we want it to update every frame
                     NetworkComponentManager.SetTickRate(this, 1, ManagedLoops.Update);
                 } else {
