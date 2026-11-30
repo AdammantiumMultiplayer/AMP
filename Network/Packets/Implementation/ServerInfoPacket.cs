@@ -53,6 +53,8 @@ namespace AMP.Network.Packets.Implementation {
             }
 
             Config.BASE_TICK_RATE = base_tickrate;
+            if(player_tickrate > 0) Config.PLAYER_TICK_RATE = player_tickrate;
+            Log.Debug(Defines.CLIENT, $"Player tick rate: {Config.PLAYER_TICK_RATE} Hz");
 
             // The Discord SDK isn't thread safe, its callbacks run on the main thread (ModManager)
             Dispatcher.Enqueue(() => {
