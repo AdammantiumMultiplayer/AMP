@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.GameInteraction.Components;
 using AMP.Logging;
 using AMP.Network.Client;
@@ -21,6 +22,7 @@ namespace AMP.Network.Helper {
         /// <param name="items">Currently known items. Takes the dictionary itself, so not every check has to copy all of its values into a list first</param>
         /// <returns>ID of the found item</returns>
         internal static ItemNetworkData DoesItemAlreadyExist(ItemNetworkData new_item, ConcurrentDictionary<int, ItemNetworkData> items) {
+            if(new_item.dataId == MeteorVisuals.ItemId) return null;
             float dist = getCloneDistance(new_item.dataId);
 
             ItemNetworkData found_item = null;

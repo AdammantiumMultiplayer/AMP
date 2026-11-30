@@ -767,6 +767,7 @@ namespace AMP.Network.Client {
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles
             };
+            if(itemSync.dataId == MeteorVisuals.ItemId) itemSync.meteorSpawnTime = item.spawnTime;
             
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);
             if(foundItem != null) { // Item already exists in the world / spawned by server
