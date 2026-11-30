@@ -543,6 +543,7 @@ namespace AMP.Network.Client {
                 if(networkItem == null) continue;
                 if(!networkItem.IsSending()) continue;
 
+                networkItem.SendHeldStab();
                 if(SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
@@ -742,6 +743,7 @@ namespace AMP.Network.Client {
         internal void SyncItemIfNotAlready(Item item) {
             if(item == null) return;
             if(item.data == null) return;
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;
             if(!Item.allActive.Contains(item)) return;
@@ -759,16 +761,16 @@ namespace AMP.Network.Client {
             //    }
             //}
 
-            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             ItemNetworkData itemSync = new ItemNetworkData() {
                 dataId = item.data.id,
                 category = item.data.type,
                 clientsideItem = item,
-                useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile),
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles
             };
+            if(itemSync.dataId == MeteorVisuals.ItemId) itemSync.meteorSpawnTime = item.spawnTime;
             
+            itemSync.useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile);
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);
             if(foundItem != null) { // Item already exists in the world / spawned by server
                 bool keep = true;
@@ -814,6 +816,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
+                if(item == null || IsSkillCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {

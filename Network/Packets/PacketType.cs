@@ -23,6 +23,7 @@
         ITEM_BREAK,
         ITEM_SLIDE,
         ITEM_BOW_STRING,
+        ITEM_HELD_STAB              =  31,
         FIRE_STAFF_PROJECTILE_SPAWN  =  32,
 
         PREPARE_LEVEL_CHANGE        =  40,
@@ -55,6 +56,7 @@
 
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
+        METEOR_IMPACT,
 
         MOD_LIST                    = 110,
         

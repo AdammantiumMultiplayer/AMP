@@ -42,6 +42,7 @@ namespace AMP.Network.Data {
                 return this.holderNetworkId == other.holderNetworkId
                     && this.equipmentSlot   == other.equipmentSlot
                     && this.holdingIndex    == other.holdingIndex
+                    && this.orientationIndex == other.orientationIndex
                     && this.holdingSide     == other.holdingSide
                     && this.holderType      == other.holderType;
             }
@@ -70,6 +71,7 @@ namespace AMP.Network.Data {
             hashCode = hashCode * -1521134295 + holderNetworkId.GetHashCode();
             hashCode = hashCode * -1521134295 + equipmentSlot.GetHashCode();
             hashCode = hashCode * -1521134295 + holdingIndex.GetHashCode();
+            hashCode = hashCode * -1521134295 + orientationIndex.GetHashCode();
             hashCode = hashCode * -1521134295 + holdingSide.GetHashCode();
             hashCode = hashCode * -1521134295 + holderType.GetHashCode();
             return hashCode;

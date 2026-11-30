@@ -226,6 +226,9 @@ namespace AMP.Network.Server {
                 if(entry.Value.holdingStates != null && entry.Value.holdingStates.Length > 0) {
                     netamiteServer.SendTo(client, new ItemSnapPacket(entry.Value));
                 }
+                lock(entry.Value) {
+                    if(entry.Value.heldStab != null) netamiteServer.SendTo(client, entry.Value.heldStab);
+                }
             }
 
             netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
@@ -245,11 +248,15 @@ namespace AMP.Network.Server {
         }
 
         public void UpdateItemOwner(ItemNetworkData itemNetworkData, ClientData newOwner) {
-            item_owner.TryGetValue(itemNetworkData.networkedId, out int oldOwnerId);
-            item_owner[itemNetworkData.networkedId] = newOwner.ClientId;
+            int oldOwnerId;
+            lock(itemNetworkData) {
+                item_owner.TryGetValue(itemNetworkData.networkedId, out oldOwnerId);
+                item_owner[itemNetworkData.networkedId] = newOwner.ClientId;
+                if(oldOwnerId != newOwner.ClientId) ClearHeldStab(itemNetworkData);
 
-            netamiteServer.SendTo(newOwner, new ItemOwnerPacket(itemNetworkData.networkedId, true));
-            netamiteServer.SendToAllExcept(new ItemOwnerPacket(itemNetworkData.networkedId, false), newOwner.ClientId);
+                netamiteServer.SendTo(newOwner, new ItemOwnerPacket(itemNetworkData.networkedId, true));
+                netamiteServer.SendToAllExcept(new ItemOwnerPacket(itemNetworkData.networkedId, false), newOwner.ClientId);
+            }
 
             if(oldOwnerId != newOwner.ClientId) {
                 if(oldOwnerId > 0)
@@ -261,6 +268,12 @@ namespace AMP.Network.Server {
                 }
                 ServerEvents.InvokeOnItemOwnerChanged(itemNetworkData, oldOwner, newOwner);
             }
+        }
+
+        private void ClearHeldStab(ItemNetworkData item) {
+            if(item.heldStab == null) return;
+            item.heldStab = null;
+            netamiteServer.SendToAll(new ItemHeldStabPacket(item.networkedId));
         }
 
         public void UpdateCreatureOwner(CreatureNetworkData creatureNetworkData, ClientData newOwner, bool staticOwner = false) {
@@ -315,9 +328,13 @@ namespace AMP.Network.Server {
 
                         if(entries.Length > 0) {
                             foreach(KeyValuePair<int, int> entry in entries) {
-                                if(items.ContainsKey(entry.Key)) {
-                                    item_owner[entry.Key] = migrateUser.ClientId;
-                                    netamiteServer.SendTo(migrateUser, new ItemOwnerPacket(entry.Key, true));
+                                if(items.TryGetValue(entry.Key, out ItemNetworkData item)) {
+                                    lock(item) {
+                                        if(!item_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
+                                        item_owner[entry.Key] = migrateUser.ClientId;
+                                        ClearHeldStab(item);
+                                        netamiteServer.SendTo(migrateUser, new ItemOwnerPacket(entry.Key, true));
+                                    }
                                 }
                             }
                             Log.Info(Defines.SERVER, $"Migrated items from { client.ClientName } to { migrateUser.ClientName }.");

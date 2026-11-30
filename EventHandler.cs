@@ -107,6 +107,7 @@ namespace AMP {
             if(ModManager.clientSync     == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
 
+            MeteorVisuals.WatchImpact(item, ModManager.clientSync);
             //ModManager.clientSync.SyncItemIfNotAlready(item);
             Dispatcher.Enqueue(() => {
                 ModManager.clientSync.skipRespawning = true;
