@@ -309,7 +309,7 @@ namespace AMP.Network.Client {
                 }
 
                 if(Config.ignoredItems.Contains(item.data.id.ToLower())) continue;
-                if(IsLocalCrystal(item)) continue;
+                if(IsSkillCrystal(item)) continue;
 
                 if(!Config.ignoredTypes.Contains(item.data.type)) {
                     SyncItemIfNotAlready(item);
@@ -744,15 +744,14 @@ namespace AMP.Network.Client {
 
             NetworkEntity ne = entity.gameObject.AddComponent<NetworkEntity>();
         }
-
+        
         /// <summary>
-        /// Crystals and shards stay local, every player collects their own.
-        /// With the same level seed they spawn at the same spot for everyone.
-        /// </summary>
-        private static bool IsLocalCrystal(Item item) {
-            return item.data?.type == ItemData.Type.Crystal ||
-                   item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
-        }
+         /// Skill crystals and shards stay local, every player collects their own.
+         /// With the same level seed they spawn at the same spot for everyone.
+         /// </summary>
+         private static bool IsSkillCrystal(Item item) {
+             return item.data?.type == ItemData.Type.Crystal || item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
+         }
 
         internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
             if(item == null) return;
@@ -776,7 +775,7 @@ namespace AMP.Network.Client {
             if(item.GetComponent<NetworkItem>() != null) return;
             if(item.GetComponent<PaperUI>() != null) return; // Paper UI is only for this player
             if(item.isBrokenPiece) return;
-            if(IsLocalCrystal(item)) return;
+            if(IsSkillCrystal(item)) return;
             if(!LevelInfo.IsInActiveArea(item.transform.position)) return;
 
             // The shop stock comes from the player that loaded the level first. Our shop puts the same stock (synced save) out again, which would double it.
@@ -893,7 +892,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
-                if(item == null || IsLocalCrystal(item)) continue;
+                if(item == null || IsSkillCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {

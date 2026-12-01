@@ -6,7 +6,6 @@ using AMP.Network.Data;
 using AMP.Network.Data.Sync;
 using AMP.Network.Helper;
 using AMP.Network.Packets.Implementation;
-using AMP.Network.Helper;
 using Netamite.Helper;
 using System;
 using ThunderRoad;
@@ -203,6 +202,7 @@ namespace AMP.Network.Client.NetworkComponents {
             RegisterEvents();
         }
         
+        private float lastImbueUpdate = 0; 
         private bool registeredEvents = false;
 		internal void RegisterEvents() {
 			if(registeredEvents) return;
@@ -250,9 +250,7 @@ namespace AMP.Network.Client.NetworkComponents {
 			itemNetworkData.clientsideItem.OnSnapEvent += Item_OnSnapEvent;
 			itemNetworkData.clientsideItem.OnUnSnapEvent += Item_OnUnSnapEvent;
 			itemNetworkData.clientsideItem.onOwnerChange += Item_OnOwnerChange;
-
-			RegisterDamagerEvents();
-
+			
 			if(IsSending()) {
 				OnHoldStateChanged();
 			}
@@ -264,13 +262,6 @@ namespace AMP.Network.Client.NetworkComponents {
 			UpdateItem();
 
 			registeredEvents = true;
-		}
-
-		private void RegisterDamagerEvents() {
-			foreach(Damager damager in item.GetComponentsInChildren<Damager>()) {
-				damager.OnPenetrateEvent += Damager_PenetrateEvent;
-				damager.OnUnpenetrateEvent += Damager_UnpenetrateEvent;
-			}
 		}
         #endregion
         
@@ -293,16 +284,7 @@ namespace AMP.Network.Client.NetworkComponents {
 			itemNetworkData.clientsideItem.OnUnSnapEvent -= Item_OnUnSnapEvent;
 			itemNetworkData.clientsideItem.onOwnerChange -= Item_OnOwnerChange;
 
-			UnregisterDamagerEvents();
-
 			registeredEvents = false;
-		}
-
-		private void UnregisterDamagerEvents() {
-			foreach(Damager damager in item.GetComponentsInChildren<Damager>()) {
-				damager.OnPenetrateEvent -= Damager_PenetrateEvent;
-				damager.OnUnpenetrateEvent -= Damager_UnpenetrateEvent;
-			}
 		}
         #endregion
         
@@ -379,36 +361,6 @@ namespace AMP.Network.Client.NetworkComponents {
 			//TODO: Fix
 			//itemNetworkData.axisPosition = position;
 			new ItemSlidePacket(itemNetworkData).SendToServerUnreliable();
-		}
-
-		private void Damager_PenetrateEvent(Damager damager, CollisionInstance collisionInstance, EventTime eventTime) {
-			if(eventTime == EventTime.OnStart) return;
-			if(!IsSending()) return;
-
-			Creature stabbedCreature = collisionInstance.GetAffectedCreature();
-			if(stabbedCreature == null) return;
-			NetworkCreature networkCreature = stabbedCreature.GetComponent<NetworkCreature>();
-			if(networkCreature == null) return;
-
-			Transform target = networkCreature.creature.transform;
-			Vector3 localPoint = target.InverseTransformPoint(collisionInstance.contactPoint);
-			Vector3 localItemPoint = item.transform.InverseTransformPoint(collisionInstance.contactPoint);
-
-			Log.Debug(Defines.CLIENT, $"Event: Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) penetrated creature {networkCreature.creature.name} ({networkCreature.creatureNetworkData.networkedId}).");
-			new DamagerPenetrationPacket(itemNetworkData.networkedId, networkCreature.creatureNetworkData.networkedId, localPoint, localItemPoint, true).SendToServerReliable();
-		}
-		
-		private void Damager_UnpenetrateEvent(Damager damager, CollisionInstance collisionInstance, bool wentThrough, EventTime eventTime) {
-			// We probably dont need that
-			/*if(eventTime == EventTime.OnStart) return;
-			if(!IsSending()) return;
-
-			Creature stabbedCreature = collisionInstance.GetAffectedCreature();
-			if(stabbedCreature == null) return;
-			NetworkCreature networkCreature = stabbedCreature.GetComponent<NetworkCreature>();
-			if(networkCreature == null) return;
-
-			new DamagerPenetrationPacket(itemNetworkData.networkedId, networkCreature.creatureNetworkData.networkedId, false).SendToServerReliable();*/
 		}
         #endregion
         

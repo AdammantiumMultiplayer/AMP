@@ -70,7 +70,7 @@ namespace AMP.Network.Packets.Implementation {
                 pnd.Apply(this);
 
                 pnd.QueuePositionApply();
-            }
+            });
             return true;
         }
 
