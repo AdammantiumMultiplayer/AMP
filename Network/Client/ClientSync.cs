@@ -546,7 +546,7 @@ namespace AMP.Network.Client {
                 if(!networkItem.IsSending()) continue;
 
                 networkItem.SendHeldStab();
-                if(SyncFunc.hasItemMoved(ind)) {
+                if(networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
                 }

@@ -228,6 +228,7 @@ namespace AMP.Network.Server {
                 }
                 lock(entry.Value) {
                     if(entry.Value.heldStab != null) netamiteServer.SendTo(client, entry.Value.heldStab);
+                    if(entry.Value.penetration != null) netamiteServer.SendTo(client, entry.Value.penetration);
                 }
             }
 
@@ -252,7 +253,10 @@ namespace AMP.Network.Server {
             lock(itemNetworkData) {
                 item_owner.TryGetValue(itemNetworkData.networkedId, out oldOwnerId);
                 item_owner[itemNetworkData.networkedId] = newOwner.ClientId;
-                if(oldOwnerId != newOwner.ClientId) ClearHeldStab(itemNetworkData);
+                if(oldOwnerId != newOwner.ClientId) {
+                    ClearHeldStab(itemNetworkData);
+                    ClearEmbeddedStab(itemNetworkData);
+                }
 
                 netamiteServer.SendTo(newOwner, new ItemOwnerPacket(itemNetworkData.networkedId, true));
                 netamiteServer.SendToAllExcept(new ItemOwnerPacket(itemNetworkData.networkedId, false), newOwner.ClientId);
@@ -274,6 +278,12 @@ namespace AMP.Network.Server {
             if(item.heldStab == null) return;
             item.heldStab = null;
             netamiteServer.SendToAll(new ItemHeldStabPacket(item.networkedId));
+        }
+
+        private void ClearEmbeddedStab(ItemNetworkData item) {
+            if(item.penetration == null) return;
+            item.penetration = null;
+            netamiteServer.SendToAll(new ItemPenetrationPacket(item.networkedId));
         }
 
         public void UpdateCreatureOwner(CreatureNetworkData creatureNetworkData, ClientData newOwner, bool staticOwner = false) {
@@ -333,6 +343,7 @@ namespace AMP.Network.Server {
                                         if(!item_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         item_owner[entry.Key] = migrateUser.ClientId;
                                         ClearHeldStab(item);
+                                        ClearEmbeddedStab(item);
                                         netamiteServer.SendTo(migrateUser, new ItemOwnerPacket(entry.Key, true));
                                     }
                                 }

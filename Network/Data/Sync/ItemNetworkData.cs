@@ -55,6 +55,7 @@ namespace AMP.Network.Data.Sync {
         internal bool isMagicProjectile = false;
         internal float localSpawnTime;
         internal ItemHeldStabPacket heldStab;
+        internal ItemPenetrationPacket penetration;
         internal bool meteorImpacted;
 
         internal bool isSpawning = false;
