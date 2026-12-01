@@ -17,6 +17,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using ThunderRoad;
 using UnityEngine;
@@ -26,6 +27,7 @@ using Item = ThunderRoad.Item;
 namespace AMP.Network.Client {
     internal class ClientSync : MonoBehaviour {
         internal SyncData syncData = new SyncData();
+        private readonly ConditionalWeakTable<Item, ItemNetworkData> localProjectiles = new ConditionalWeakTable<Item, ItemNetworkData>();
 
         private CancellationTokenSource threadCancel = new CancellationTokenSource();
 
@@ -127,9 +129,7 @@ namespace AMP.Network.Client {
                 try {
                     if(syncData.myPlayerData == null) syncData.myPlayerData = new PlayerNetworkData();
                     if(Player.local != null && Player.currentCreature != null) {
-                        if(syncData.myPlayerData.creature == null) {
-                            syncData.myPlayerData.creature = Player.currentCreature;
-
+                        if(syncData.myPlayerData.creature != Player.currentCreature) {
                             syncData.myPlayerData.clientId = ModManager.clientInstance.netclient.ClientId;
 
                             syncData.myPlayerData.height = Player.currentCreature.GetHeight();
@@ -142,14 +142,16 @@ namespace AMP.Network.Client {
 
                             syncData.myPlayerData.uniqueId = SystemInfo.deviceUniqueIdentifier;
 
-                            new PlayerDataPacket(syncData.myPlayerData, SystemInfo.deviceUniqueIdentifier).SendToServerReliable();
-
                             CreatureEquipment.Read(syncData.myPlayerData);
+                            syncData.myPlayerData.creature = Player.currentCreature;
+                            syncData.myPlayerData.avatarGeneration++;
+                            new PlayerDataPacket(syncData.myPlayerData, SystemInfo.deviceUniqueIdentifier).SendToServerReliable();
                             new PlayerEquipmentPacket(syncData.myPlayerData).SendToServerReliable();
 
                             SendModListToServer();
 
                             localPlayer = Player.currentCreature.gameObject.GetElseAddComponent<NetworkLocalPlayer>();
+                            localPlayer.SendHealthPacket();
 
                             SendMyPos(true);
 
@@ -307,7 +309,7 @@ namespace AMP.Network.Client {
                 }
 
                 if(Config.ignoredItems.Contains(item.data.id.ToLower())) continue;
-                if(IsSkillCrystal(item)) continue;
+                if(IsLocalCrystal(item)) continue;
 
                 if(!Config.ignoredTypes.Contains(item.data.type)) {
                     SyncItemIfNotAlready(item);
@@ -419,8 +421,7 @@ namespace AMP.Network.Client {
                     pnd.isSpawning = false;
                 }
 
-                // Spawner.TrySpawnPlayer only spawns if the creature is gone, so there is no point checking anything else
-                if(pnd.creature == null && !pnd.isSpawning && pnd.receivedPos) {
+                if(pnd.creature == null && !pnd.isSpawning && pnd.receivedPos && pnd.HasAppearance) {
                     //Log.Warn(Defines.CLIENT, "Player despawned, trying to respawn!");
                     Spawner.TrySpawnPlayer(pnd);
 
@@ -459,9 +460,13 @@ namespace AMP.Network.Client {
         // The Dispatcher runs inside the games update loop, coroutines only resume after all Updates are done.
         // Reading the ragdoll at that point made the other players only see the hands move.
         internal void SendMyPos(bool force = false) {
+            var player = syncData.myPlayerData;
+            Creature creature = player.creature;
+            int generation = player.avatarGeneration;
             Dispatcher.Enqueue(() => {
-                if(Player.currentCreature == null) return;
-                //if(Player.currentCreature.ragdoll.ik.handLeftTarget == null) return;
+                if(ModManager.clientSync != this || ModManager.clientInstance?.allowTransmission != true ||
+                   creature == null || Player.currentCreature != creature || player.creature != creature ||
+                   !player.HasAvatar(generation) || LevelInfo.IsLoading()) return;
 
                 SendMyRagdollPosition(force);
                 CheckHandPoses();
@@ -544,7 +549,7 @@ namespace AMP.Network.Client {
                 if(!networkItem.IsSending()) continue;
 
                 networkItem.SendHeldStab();
-                if(SyncFunc.hasItemMoved(ind)) {
+                if(networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
                 }
@@ -614,6 +619,14 @@ namespace AMP.Network.Client {
             voiceClient?.RemoveClient(ps.clientId);
 
             if(!stopped) Dispatcher.Enqueue(() => { UI.IngameModUI.currentUI?.RefreshPage(); });
+        }
+
+        internal void QueueAvatarUpdate(int id, int generation, Action<PlayerNetworkData> apply) {
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync == this && syncData.players.TryGetValue(id, out var player) && player.HasAvatar(generation)) {
+                    apply(player);
+                }
+            });
         }
 
         internal void MovePlayer(PlayerNetworkData pnd) {
@@ -733,42 +746,50 @@ namespace AMP.Network.Client {
         }
 
         /// <summary>
-        /// Skill crystals and shards stay local, every player collects their own.
+        /// Crystals and shards stay local, every player collects their own.
         /// With the same level seed they spawn at the same spot for everyone.
         /// </summary>
-        private static bool IsSkillCrystal(Item item) {
-            return item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
+        private static bool IsLocalCrystal(Item item) {
+            return item.data?.type == ItemData.Type.Crystal ||
+                   item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
         }
 
-        internal void SyncItemIfNotAlready(Item item) {
+        internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
             if(item == null) return;
             if(item.data == null) return;
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;
+            if(!ModManager.clientInstance.allowTransmission) return;
+            if(Config.ignoredTypes.Contains(item.data.type)) return;
+
+            if(projectileOnly) {
+                if(projectile == null || !item.isActiveAndEnabled) return;
+                if(item.holder != null && item.holder.parentItem != null) return;
+                if(Config.ignoredItems.Contains(item.data.id.ToLower())) return;
+            }
+            if(projectile != null) {
+                if(!projectile.alive) return;
+                if(localProjectiles.TryGetValue(item, out ItemNetworkData existing) && existing.localSpawnTime == item.spawnTime) return;
+            }
             if(!Item.allActive.Contains(item)) return;
             if(item.GetComponent<NetworkItem>() != null) return;
             if(item.GetComponent<PaperUI>() != null) return; // Paper UI is only for this player
-            if(Config.ignoredTypes.Contains(item.data.type)) return;
-            if(!ModManager.clientInstance.allowTransmission) return;
             if(item.isBrokenPiece) return;
-            if(IsSkillCrystal(item)) return;
+            if(IsLocalCrystal(item)) return;
             if(!LevelInfo.IsInActiveArea(item.transform.position)) return;
 
-            //foreach(ItemNetworkData sync in ModManager.clientSync.syncData.items.Values) {
-            //    if(item.Equals(sync.clientsideItem)) {
-            //        return;
-            //    }
-            //}
-
             ItemNetworkData itemSync = new ItemNetworkData() {
-                dataId = item.data.id,
+                dataId = projectile?.imbueSpellCastCharge?.id ?? item.data.id,
                 category = item.data.type,
                 clientsideItem = item,
+                isMagicProjectile = projectile != null,
+                localSpawnTime = item.spawnTime,
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles
             };
-            if(itemSync.dataId == MeteorVisuals.ItemId) itemSync.meteorSpawnTime = item.spawnTime;
             
+            itemSync.useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile);
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);
             if(foundItem != null) { // Item already exists in the world / spawned by server
                 bool keep = true;
@@ -795,8 +816,12 @@ namespace AMP.Network.Client {
             Log.Debug(Defines.CLIENT, $"Found new item {item.data.id} ({itemSync.clientsideId}) - Trying to sync...");
 
             ModManager.clientSync.syncData.items.TryAdd(-itemSync.clientsideId, itemSync);
+            if(itemSync.isMagicProjectile) {
+                localProjectiles.Remove(item);
+                localProjectiles.Add(item, itemSync);
+            }
 
-            new ItemSpawnPacket(itemSync).SendToServerReliable();
+            ItemSpawnPacket.Create(itemSync, projectile).SendToServerReliable();
         }
 
         internal static void EquipItemsForCreature(int id, ItemHolderType holderType) {
@@ -814,7 +839,7 @@ namespace AMP.Network.Client {
             List<ItemNetworkData> known_items = syncData.items.Values.ToList();
             List<Item> unsynced_items = GetUnsyncedItems();
             foreach(Item item in unsynced_items) {
-                if(item == null || IsSkillCrystal(item)) continue;
+                if(item == null || IsLocalCrystal(item)) continue;
                 if(item.GetComponent<PaperUI>() != null) continue;
                 //float range = SyncFunc.getCloneDistance(item.itemId);
                 foreach(ItemNetworkData ind in known_items) {

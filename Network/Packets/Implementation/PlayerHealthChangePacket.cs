@@ -19,6 +19,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar(true)] public float change;
         [SyncedVar]       public bool  doneByPlayer;
         [SyncedVar(true)] public Vector3 pushbackForce;
+        [SyncedVar]       public int   targetAvatarGeneration;
 
         public PlayerHealthChangePacket() { }
 
@@ -31,30 +32,32 @@ namespace AMP.Network.Packets.Implementation {
 
         public override bool ProcessClient(NetamiteClient client) {
             if(ClientId == client.ClientId) {
-                if(Player.currentCreature == null) return true;
-                if(!Player.currentCreature.initialized) return true;
-                if(Player.currentCreature.isKilled) return true;
-
+                var sync = ModManager.clientSync;
                 Dispatcher.Enqueue(() => {
+                    if(sync == null || ModManager.clientSync != sync) return;
+                    var player = sync.syncData.myPlayerData;
+                    Creature creature = player.creature;
+                    if(!player.HasAvatar(targetAvatarGeneration) || creature == null || creature != Player.currentCreature ||
+                       !creature.initialized || creature.isKilled) return;
                     if(change > 0) {
-                        Player.currentCreature.Heal(change);
+                        creature.Heal(change);
                     } else {
                         Log.Debug(Defines.AMP, $"Received {change} damage.");
                         if(Player.invincibility) {
-                            Player.currentCreature.currentHealth -= Math.Abs(change);
+                            creature.currentHealth -= Math.Abs(change);
 
                             try {
-                                if(Player.currentCreature.currentHealth <= 0) {
-                                    Player.currentCreature.Kill();
+                                if(creature.currentHealth <= 0) {
+                                    creature.Kill();
                                 }
                             } catch(NullReferenceException) { }
 
                             NetworkLocalPlayer.Instance.SendHealthPacket();
                         } else {
-                            Player.currentCreature.Damage(Math.Abs(change));
+                            creature.Damage(Math.Abs(change));
                         }
 
-                        Player.currentCreature.AddForce(pushbackForce, ForceMode.Impulse);
+                        creature.AddForce(pushbackForce, ForceMode.Impulse);
                     }
                 });
             }
@@ -66,26 +69,20 @@ namespace AMP.Network.Packets.Implementation {
 
             if(client.GetDamageMultiplicator() <= 0) return true;
 
-            if(change < 0) { // Its damage
-                change *= client.GetDamageMultiplicator();
-
-                if(change >= 0) return true; // Damage is zero after the damage multiplication
-
-                pushbackForce = client.ApplyPushbackMultiplicator(pushbackForce);
-                
-                ClientData damaged = ModManager.serverInstance.GetClientById(ClientId);
-                if(damaged != null) {
-
-                    if(doneByPlayer) {
-                        damaged.player.lastDamager = client;
-                    } else {
-                        damaged.player.lastDamager = null;
-                    }
-                    ServerEvents.InvokeOnPlayerDamaged(damaged, change, damaged.player.lastDamager);
+            ClientData target = ModManager.serverInstance.GetClientById(ClientId);
+            if(target == null) return true;
+            var player = target.player;
+            lock(player) {
+                if(!player.HasAvatar(targetAvatarGeneration)) return true;
+                if(change < 0) {
+                    change *= client.GetDamageMultiplicator();
+                    if(change >= 0) return true;
+                    pushbackForce = client.ApplyPushbackMultiplicator(pushbackForce);
+                    player.lastDamager = doneByPlayer ? client : null;
+                    ServerEvents.InvokeOnPlayerDamaged(target, change, player.lastDamager);
                 }
+                server.SendTo(ClientId, this);
             }
-            
-            server.SendTo(ClientId, this);
             return true;
         }
     }

@@ -75,6 +75,7 @@ namespace AMP {
                 // The player changing the level doesn't get a PrepareLevelChangePacket, so reset the other players here as well,
                 // otherwise a spawn that was running during the level change can keep isSpawning stuck forever
                 if(ModManager.clientSync != null) {
+                    ModManager.clientSync.syncData.myPlayerData.creature = null;
                     foreach(PlayerNetworkData playerSync in ModManager.clientSync.syncData.players.Values.ToList()) {
                         playerSync.Despawn();
                     }
@@ -104,14 +105,19 @@ namespace AMP {
 
         private static void EventManager_onItemSpawn(Item item) {
             if(ModManager.clientInstance == null) return;
-            if(ModManager.clientSync     == null) return;
+            ClientSync sync = ModManager.clientSync;
+            if(sync == null || item == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
 
-            MeteorVisuals.WatchImpact(item, ModManager.clientSync);
-            //ModManager.clientSync.SyncItemIfNotAlready(item);
+            MeteorVisuals.WatchImpact(item, sync);
+            float spawnTime = item.spawnTime;
             Dispatcher.Enqueue(() => {
-                ModManager.clientSync.skipRespawning = true;
-                ModManager.clientSync.synchronizationThreadWait = 0f;
+                if(ModManager.clientSync != sync) return;
+                sync.skipRespawning = true;
+                sync.synchronizationThreadWait = 0f;
+
+                // The spell fires the projectile in the spawn callback, after this event.
+                if(item != null && item.spawnTime == spawnTime) sync.SyncItemIfNotAlready(item, projectileOnly: true);
             });
         }
 
@@ -183,6 +189,7 @@ namespace AMP {
         }
 
         private static void EventManager_onPossess(Creature creature, EventTime eventTime) {
+            if(ModManager.clientSync == null) return;
             foreach(NetworkLocalPlayer nlp in FindObjectsOfType<NetworkLocalPlayer>()) {
                 Destroy(nlp);
             }

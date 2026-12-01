@@ -48,6 +48,7 @@ namespace AMP.GameInteraction {
 
         // While the character gets swapped, level changes have to wait, otherwise the game mode loads twice
         private static bool busy = false;
+        private static bool finalizingSession = false;
         private static readonly Queue<Action> deferred = new Queue<Action>();
 
         private static bool quitting = false;
@@ -263,7 +264,7 @@ namespace AMP.GameInteraction {
                 if(!busy) PopulateProgress(json, session.mode.saveData);
                 return;
             }
-            if(busy) return; // Session is being started, it uses the latest json
+            if(busy || finalizingSession) return;
 
             if(!(Player.characterData?.mode?.data is CrystalHuntGameModeData)) {
                 Log.Debug(Defines.CLIENT, "Got Crystal Hunt progress, but playing a Sandbox character, ignoring it.");
@@ -285,7 +286,7 @@ namespace AMP.GameInteraction {
         /// Used for level changes, those would otherwise load the game mode at the same time.
         /// </summary>
         internal static void RunWhenReady(Action action) {
-            if(!busy) {
+            if(!busy && !finalizingSession) {
                 action();
             } else {
                 deferred.Enqueue(action);
@@ -294,7 +295,11 @@ namespace AMP.GameInteraction {
 
         private static void FinishBusy() {
             busy = false;
-            while(deferred.Count > 0) {
+            RunDeferred();
+        }
+
+        private static void RunDeferred() {
+            while(!busy && !finalizingSession && deferred.Count > 0) {
                 Action action = deferred.Dequeue();
                 try { action(); } catch(Exception e) { Log.Err(e); }
             }
@@ -392,19 +397,8 @@ namespace AMP.GameInteraction {
                 if(isCurrent) temp.inventory.SaveCurrencies();
 
                 PlayerSaveData final = BuildFinal(temp, originalId, originalSaveDataJson);
-
-                if(isCurrent) {
-                    Swap(temp, final);
-                    final.SaveAsync(true); // Reads the inventory of the current player creature
-                    ModManager.instance.StartCoroutine(ReloadGameMode(final.mode.data));
-                } else {
-                    // Player switched the character in the meantime, just save the stuff of the session
-                    final.SaveAsync(false);
-                }
-
-                ModManager.instance.StartCoroutine(DeleteSessionSave(temp));
-                DeleteBackup();
-                Log.Info(Defines.CLIENT, "Crystal Hunt session ended, your skills, gold, shards and stash have been saved to your character.");
+                if(isCurrent) Swap(temp, final);
+                ModManager.instance.StartCoroutine(FinalizeSession(final, isCurrent));
             } catch(Exception e) {
                 Log.Err(Defines.CLIENT, $"Couldn't write back the Crystal Hunt session, it gets restored on the next start.\n{e}");
             }
@@ -446,15 +440,36 @@ namespace AMP.GameInteraction {
             ((JObject) character["mode"])["saveData"] = realProgress;
 
             PlayerSaveData final = JsonConvert.DeserializeObject<PlayerSaveData>(character.ToString(Formatting.None), settings);
-            final.Check();
+            if(final == null || !final.Check()) throw new InvalidDataException("The restored Crystal Hunt character is invalid.");
             return final;
         }
 
-        private static IEnumerator DeleteSessionSave(PlayerSaveData temp) {
-            // The game might still be writing an autosave of it
-            yield return new WaitForSecondsRealtime(3f);
-            yield return temp.DeleteSaveCoroutine();
-            Log.Debug(Defines.CLIENT, $"Deleted the temporary character {SESSION_ID}.");
+        private static IEnumerator FinalizeSession(PlayerSaveData final, bool isCurrent) {
+            finalizingSession = true;
+            try {
+                bool saved = false;
+                if(TryGetSaveDirectory(out string saveDirectory)) {
+                    yield return SaveCharacter(final, isCurrent, saveDirectory, success => saved = success);
+                }
+                if(isCurrent) yield return ReloadGameMode(final.mode.data);
+                if(!saved) {
+                    Log.Err(Defines.CLIENT, "Couldn't confirm the Crystal Hunt character save. Keeping the session and backup for recovery.");
+                    yield break;
+                }
+
+                // A temporary character autosave can still be finishing.
+                yield return new WaitForSecondsRealtime(3f);
+                DeleteRecoveryFiles(saveDirectory);
+                Log.Info(Defines.CLIENT, "Crystal Hunt session ended, your skills, gold, shards and stash have been saved to your character.");
+            } finally {
+                FinishFinalizingSession();
+            }
+        }
+
+        private static void FinishFinalizingSession() {
+            finalizingSession = false;
+            RunDeferred();
+            if(!busy && !finalizingSession && !quitting && session == null && hostProgressJson != null) OnProgress(hostProgressJson);
         }
 
         private static void Swap(PlayerSaveData from, PlayerSaveData to) {
@@ -541,16 +556,36 @@ namespace AMP.GameInteraction {
         }
 
         private static IEnumerator RecoveryRoutine() {
-            string backupPath = GetBackupPath();
-            bool hasBackup = backupPath != null && File.Exists(backupPath);
+            while(busy || finalizingSession) yield return null;
+            finalizingSession = true;
+            try {
+                yield return RecoverCharacter();
+            } finally {
+                FinishFinalizingSession();
+            }
+        }
+
+        private static IEnumerator RecoverCharacter() {
+            if(!TryGetSaveDirectory(out string saveDirectory)) yield break;
+            string backupPath = GetBackupPath(saveDirectory);
+            string backupJson = null;
+            try {
+                backupJson = File.ReadAllText(backupPath);
+            } catch(FileNotFoundException) {
+            } catch(DirectoryNotFoundException) {
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't read the Crystal Hunt session backup.\n{e}");
+                yield break;
+            }
 
             List<PlayerSaveData> characters = null;
-            yield return PlayerSaveData.LoadCharacterSaves(result => characters = result);
+            // Loading the selected character updates lastPlayTime, so compare the saves as they were on disk.
+            yield return PlayerSaveData.GetSavedCharactersCoroutine(result => characters = result);
             if(characters == null) yield break;
 
             PlayerSaveData temp = characters.Find(c => c != null && c.ID == SESSION_ID);
 
-            if(!hasBackup) {
+            if(backupJson == null) {
                 if(temp != null) {
                     Log.Warn(Defines.CLIENT, $"Found a leftover temporary character {SESSION_ID} without a session backup, deleting it.");
                     yield return temp.DeleteSaveCoroutine();
@@ -558,25 +593,33 @@ namespace AMP.GameInteraction {
                 yield break;
             }
 
-            string id = null;
-            string saveDataJson = null;
-            try {
-                JObject backup = JObject.Parse(File.ReadAllText(backupPath));
-                id = (string) backup["originalId"];
-                saveDataJson = (string) backup["saveData"];
-            } catch(Exception e) {
-                Log.Err(Defines.CLIENT, $"Couldn't read the Crystal Hunt session backup.\n{e}");
+            if(temp == null) {
+                if(File.Exists(Path.Combine(saveDirectory, SESSION_ID + ".chr"))) {
+                    Log.Err(Defines.CLIENT, "Couldn't load the temporary Crystal Hunt character. Keeping the session and backup for recovery.");
+                    yield break;
+                }
+                Log.Info(Defines.CLIENT, "Found a Crystal Hunt session backup, but no session save, nothing to restore.");
+                DeleteRecoveryFiles(saveDirectory);
                 yield break;
             }
 
-            if(temp == null) {
-                // Session never got saved, so the real character is unchanged
-                Log.Info(Defines.CLIENT, "Found a Crystal Hunt session backup, but no session save, nothing to restore.");
-                DeleteBackup();
+            string id = null;
+            string saveDataJson = null;
+            try {
+                JObject backup = JObject.Parse(backupJson);
+                id = (string) backup["originalId"];
+                saveDataJson = (string) backup["saveData"];
+                if(string.IsNullOrWhiteSpace(id) || string.Equals(id, SESSION_ID, StringComparison.OrdinalIgnoreCase) ||
+                   id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || string.IsNullOrWhiteSpace(saveDataJson)) {
+                    throw new InvalidDataException("The recovery backup is missing a valid character ID or progress data.");
+                }
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't use the Crystal Hunt session backup.\n{e}");
                 yield break;
             }
 
             PlayerSaveData original = characters.Find(c => c != null && c.ID == id);
+            PlayerSaveData restored = original;
             if(original != null && original.lastPlayTime > temp.lastPlayTime) {
                 // The real character got played after the session (without the mod?), don't overwrite that
                 Log.Warn(Defines.CLIENT, $"The character {id} is newer than the Crystal Hunt session, not restoring the session.");
@@ -589,13 +632,22 @@ namespace AMP.GameInteraction {
                     yield break;
                 }
 
-                final.SaveAsync(false);
+                bool saved = false;
+                yield return SaveCharacter(final, false, saveDirectory, success => saved = success);
+                if(!saved) {
+                    Log.Err(Defines.CLIENT, $"Couldn't confirm the restored character save for {id}. Keeping the session and backup for recovery.");
+                    yield break;
+                }
+                restored = final;
                 Log.Info(Defines.CLIENT, $"Restored the character {id} after the Crystal Hunt session got interrupted, the skills, gold, shards and stash of the session have been saved.");
-                yield return new WaitForSecondsRealtime(1f);
             }
 
-            yield return temp.DeleteSaveCoroutine();
-            DeleteBackup();
+            PlayerSaveData active = Player.characterData;
+            if(active != null && (active.ID == SESSION_ID || (restored != original && active.ID == id))) {
+                Swap(active, restored);
+                yield return ReloadGameMode(restored.mode.data);
+            }
+            DeleteRecoveryFiles(saveDirectory);
         }
         #endregion
 
@@ -618,15 +670,67 @@ namespace AMP.GameInteraction {
             }
         }
 
-        private static string GetBackupPath() {
-            if(!GameManager.platform.TryGetSavePath(out string savePath)) return null;
-            return Path.Combine(savePath, "Mods", "MultiplayerMod", BACKUP_FILE);
+        private static bool TryGetSaveDirectory(out string path) {
+            path = null;
+            try {
+                return GameManager.platform != null && GameManager.platform.TryGetSavePath(out path) && !string.IsNullOrWhiteSpace(path);
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't access the Crystal Hunt save directory.\n{e}");
+                return false;
+            }
+        }
+
+        private static string GetBackupPath(string saveDirectory) {
+            return Path.Combine(saveDirectory, "Mods", "MultiplayerMod", BACKUP_FILE);
+        }
+
+        private static IEnumerator SaveCharacter(PlayerSaveData character, bool saveInventory, string saveDirectory, Action<bool> complete) {
+            string path = Path.Combine(saveDirectory, character.ID + ".chr");
+            return VerifySave(character.SaveCoroutine(saveInventory), character.ToJson, path, complete);
+        }
+
+        private static IEnumerator VerifySave(IEnumerator save, Func<string> serialize, string path, Action<bool> complete) {
+            var pending = new Stack<IEnumerator>();
+            pending.Push(save);
+            string expected = null;
+            while(pending.Count > 0) {
+                object next;
+                try {
+                    IEnumerator current = pending.Peek();
+                    if(!current.MoveNext()) {
+                        pending.Pop();
+                        continue;
+                    }
+                    next = current.Current;
+                    // Inventory and play time are updated before ThunderRoad yields the file write.
+                    if(expected == null) expected = serialize();
+                } catch(Exception e) {
+                    Log.Err(Defines.CLIENT, $"Couldn't write the Crystal Hunt character save.\n{e}");
+                    complete(false);
+                    yield break;
+                }
+                if(next is IEnumerator nested) pending.Push(nested);
+                else yield return next;
+            }
+
+            // ThunderRoad invokes its save callback even if the platform skipped the write.
+            bool confirmed = false;
+            try {
+                confirmed = expected != null && string.Equals(File.ReadAllText(path), expected, StringComparison.Ordinal);
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't read back the Crystal Hunt character save.\n{e}");
+            }
+            complete(confirmed);
         }
 
         private static bool WriteBackup(string id, string saveDataJson) {
-            string path = GetBackupPath();
-            if(path == null) {
+            if(!TryGetSaveDirectory(out string saveDirectory)) {
                 Log.Err(Defines.CLIENT, "Can't write the Crystal Hunt session backup, save path not retrievable. Not starting the session.");
+                return false;
+            }
+            string path = GetBackupPath(saveDirectory);
+            if(File.Exists(path)) {
+                Log.Warn(Defines.CLIENT, "A Crystal Hunt recovery backup is still pending. Restart the game to recover it before joining another session.");
                 return false;
             }
             try {
@@ -635,7 +739,8 @@ namespace AMP.GameInteraction {
                     ["saveData"] = saveDataJson
                 };
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, backup.ToString(Formatting.None));
+                using(var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                using(var writer = new StreamWriter(stream)) writer.Write(backup.ToString(Formatting.None));
                 return true;
             } catch(Exception e) {
                 Log.Err(Defines.CLIENT, $"Couldn't write the Crystal Hunt session backup, not starting the session.\n{e}");
@@ -643,12 +748,12 @@ namespace AMP.GameInteraction {
             }
         }
 
-        private static void DeleteBackup() {
+        private static void DeleteRecoveryFiles(string saveDirectory) {
             try {
-                string path = GetBackupPath();
-                if(path != null && File.Exists(path)) File.Delete(path);
+                File.Delete(Path.Combine(saveDirectory, SESSION_ID + ".chr"));
+                File.Delete(GetBackupPath(saveDirectory));
             } catch(Exception e) {
-                Log.Err(Defines.CLIENT, e);
+                Log.Err(Defines.CLIENT, $"Couldn't clean up the Crystal Hunt recovery files.\n{e}");
             }
         }
 

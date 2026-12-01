@@ -18,7 +18,7 @@ namespace AMP.GameInteraction {
         internal static void TrySpawnPlayer(PlayerNetworkData pnd) {
             if(!ModManager.clientInstance.allowTransmission) return;
             if(LevelInfo.IsLoading()) return;
-            if(pnd.creature != null || pnd.isSpawning) return;
+            if(pnd.creature != null || pnd.isSpawning || !pnd.HasAppearance) return;
 
             CreatureData creatureData = Catalog.GetData<CreatureData>(pnd.creatureId);
             if(creatureData == null) { // If the client doesnt have the creature, just spawn a HumanMale or HumanFemale (happens when mod is not installed)
@@ -53,8 +53,9 @@ namespace AMP.GameInteraction {
                         Log.Debug(Defines.CLIENT, $"Spawned Character for Player {pnd.name} ({pnd.clientId} / {pnd.creatureId})");
                     } catch(Exception e) {
                         Log.Err(Defines.CLIENT, $"Setting up the character for Player {pnd.name} ({pnd.clientId}) failed: {e}");
+                        if(spawnRequest == pnd.spawnRequest) pnd.Despawn();
                     } finally {
-                        pnd.isSpawning = false;
+                        if(spawnRequest == pnd.spawnRequest) pnd.isSpawning = false;
                     }
                 }));
 
@@ -145,9 +146,7 @@ namespace AMP.GameInteraction {
                 ragdollPart.DisableCharJointLimit();
             }
 
-            if(pnd.equipment != null && pnd.equipment.Length > 0) {
-                CreatureEquipment.Apply(pnd);
-            }
+            CreatureEquipment.Apply(pnd);
 
             creature.SetHeight(pnd.height);
             creature.SetSelfCollision(false);
@@ -288,8 +287,8 @@ namespace AMP.GameInteraction {
                 itemData.SpawnAsync((item) => {
                     if(isMeteor) itemNetworkData.isSpawning = false;
                     if(item == null) return;
-                    if(isMeteor && (ModManager.clientSync != sync ||
-                       !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
+                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
+                        !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
                         item.Despawn();
                         return;
                     }
@@ -327,9 +326,7 @@ namespace AMP.GameInteraction {
                         ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>();
                         ItemMagicAreaProjectile areaProjectile = item.GetComponentInChildren<ItemMagicAreaProjectile>();
                         if(projectile != null || areaProjectile != null) {
-                            SpellData spellData = Catalog.GetData<SpellData>(itemNetworkData.dataId);
-                            if(spellData != null) {
-                                SpellCastProjectile spellCastProjectile = spellData as SpellCastProjectile;
+                            if(Catalog.GetData<SpellData>(itemNetworkData.dataId) is SpellCastProjectile spellCastProjectile) {
                                 if(projectile == null) projectile = areaProjectile;
 
                                 projectile.guidance = GuidanceMode.NonGuided;
@@ -339,8 +336,7 @@ namespace AMP.GameInteraction {
                                 projectile.imbueEnergyTransfered = spellCastProjectile.projectileImbueEnergyTransferred;
                                 projectile.imbueSpellCastCharge = spellCastProjectile;
 
-                                EffectData effect = spellData.GetFieldValue<EffectData>("meteorEffectData") ?? spellCastProjectile.imbueUseProjectileEffectData;
-                                projectile.Fire(Vector3.one, effect);
+                                projectile.Fire(Vector3.one, GetProjectileEffect(spellCastProjectile, itemNetworkData.useFireStaffEffect));
                             }
                         }
                     }
@@ -352,6 +348,11 @@ namespace AMP.GameInteraction {
             } else {
                 Log.Err(Defines.CLIENT, $"Couldn't spawn {itemNetworkData.dataId}. #SNHE002");
             }
+        }
+
+        private static EffectData GetProjectileEffect(SpellCastProjectile spell, bool useFireStaffEffect) {
+            if(useFireStaffEffect && spell.imbueHitProjectileEffectData != null) return spell.imbueHitProjectileEffectData;
+            return spell.GetFieldValue<EffectData>("meteorEffectData") ?? spell.imbueUseProjectileEffectData;
         }
         #endregion
     

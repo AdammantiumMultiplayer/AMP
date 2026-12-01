@@ -11,6 +11,7 @@ namespace AMP.Network.Packets.Implementation {
     public class PlayerHealthSetPacket : AMPPacket {
         [SyncedVar] public int   playerId;
         [SyncedVar] public float health;
+        [SyncedVar] public int   avatarGeneration;
 
         public PlayerHealthSetPacket() { }
 
@@ -23,27 +24,27 @@ namespace AMP.Network.Packets.Implementation {
             : this( playerId: pnd.clientId
                   , health:   pnd.health
                   ){
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.players.ContainsKey(playerId)) {
-                ModManager.clientSync.syncData.players[playerId].Apply(this);
-            }
+            ModManager.clientSync?.QueueAvatarUpdate(playerId, avatarGeneration, pnd => pnd.Apply(this));
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(client.player.Apply(this)) {
-                ServerEvents.InvokeOnPlayerKilled(client, client.player.lastDamager);
-            }
+            var player = client.player;
+            lock(player) {
+                if(!player.HasAvatar(avatarGeneration)) return true;
+                if(player.Apply(this)) ServerEvents.InvokeOnPlayerKilled(client, player.lastDamager);
 
             #if DEBUG_SELF
             // Just for debug to see yourself
-            server.SendToAll(new PlayerHealthSetPacket(client.player));
+                server.SendToAll(new PlayerHealthSetPacket(player));
             #else
-            server.SendToAllExcept(new PlayerHealthSetPacket(client.player), client.ClientId);
+                server.SendToAllExcept(new PlayerHealthSetPacket(player), client.ClientId);
             #endif
+            }
             return true;
         }
     }

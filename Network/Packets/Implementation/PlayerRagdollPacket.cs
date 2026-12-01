@@ -22,6 +22,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar(true)] public Quaternion[] ragdollRotations;
         [SyncedVar(true)] public Vector3[]    velocities;
         [SyncedVar(true)] public Vector3[]    angularVelocities;
+        [SyncedVar]       public int          avatarGeneration;
 
         public PlayerRagdollPacket() { }
 
@@ -63,7 +64,7 @@ namespace AMP.Network.Packets.Implementation {
                   , velocities:        pnd.ragdollVelocity
                   , angularVelocities: pnd.ragdollAngularVelocity
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -86,12 +87,12 @@ namespace AMP.Network.Packets.Implementation {
                 #endif
             }
 
-            if(Config.LOG_RAGDOLL_DEBUGGING) AMP.Network.Client.NetworkComponents.NetworkCreature.RagdollDebug("recv" + playerId, $"Received ragdoll of player {playerId}: known {ModManager.clientSync.syncData.players.ContainsKey(playerId)}, {(ragdollPositions != null ? ragdollPositions.Length : -1)} parts, timestamp {timestamp}"); // RAGDOLL-DEBUG
-            if(ModManager.clientSync.syncData.players.ContainsKey(playerId)) {
-                PlayerNetworkData pnd = ModManager.clientSync.syncData.players[playerId];
-
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
+            if(Config.LOG_RAGDOLL_DEBUGGING) AMP.Network.Client.NetworkComponents.NetworkCreature.RagdollDebug("recv" + playerId, $"Received ragdoll of player {playerId}: known {sync.syncData.players.ContainsKey(playerId)}, {(ragdollPositions != null ? ragdollPositions.Length : -1)} parts, timestamp {timestamp}"); // RAGDOLL-DEBUG
+            sync.QueueAvatarUpdate(playerId, avatarGeneration, pnd => {
                 // Skip the packet if we already have a newer one
-                if(pnd.lastRagdollTimestamp > timestamp) { if(Config.LOG_RAGDOLL_DEBUGGING) AMP.Network.Client.NetworkComponents.NetworkCreature.RagdollDebug("old" + playerId, $"Dropped ragdoll of player {playerId}, timestamp {timestamp} is older than {pnd.lastRagdollTimestamp}"); return true; } // RAGDOLL-DEBUG
+                if(pnd.lastRagdollTimestamp > timestamp) { if(Config.LOG_RAGDOLL_DEBUGGING) AMP.Network.Client.NetworkComponents.NetworkCreature.RagdollDebug("old" + playerId, $"Dropped ragdoll of player {playerId}, timestamp {timestamp} is older than {pnd.lastRagdollTimestamp}"); return; } // RAGDOLL-DEBUG
                 pnd.lastRagdollTimestamp = timestamp;
 
                 // Do our prediction
@@ -121,24 +122,25 @@ namespace AMP.Network.Packets.Implementation {
 
                 pnd.Apply(this);
 
-                Dispatcher.Enqueue(() => {
-                    ModManager.clientSync.MovePlayer(pnd);
-                });
-            }
+                sync.MovePlayer(pnd);
+            });
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
             if(client.ClientId != playerId) return true;
 
-            client.player.Apply(this);
-
-            #if DEBUG_SELF
-            // Just for debug to see yourself
-            server.SendToAll(this);
-            #else
-            server.SendToAllExcept(this, client.ClientId);
-            #endif
+            var player = client.player;
+            lock(player) {
+                if(!player.HasAvatar(avatarGeneration) || player.lastRagdollTimestamp > timestamp) return true;
+                player.lastRagdollTimestamp = timestamp;
+                player.Apply(this);
+                #if DEBUG_SELF
+                server.SendToAll(this);
+                #else
+                server.SendToAllExcept(this, client.ClientId);
+                #endif
+            }
             return true;
         }
     }
