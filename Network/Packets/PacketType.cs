@@ -25,6 +25,7 @@
         ITEM_BOW_STRING,
         ITEM_PENETRATION            =  30,
         ITEM_HELD_STAB              =  31,
+        ITEM_ACTIVATION             =  33,
         FIRE_STAFF_PROJECTILE_SPAWN  =  32,
 
         PREPARE_LEVEL_CHANGE        =  40,

@@ -25,6 +25,7 @@ namespace AMP.Network.Client.NetworkComponents {
         internal void Init(ItemNetworkData itemNetworkData) {
             if(this.itemNetworkData != itemNetworkData) {
                 UnregisterHeldStabEvents();
+                UnregisterActivation();
                 ClearEmbeddedCollision();
                 registeredEvents = false;
                 sentPenetration = null;
@@ -69,6 +70,8 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal int lastTime = 0;
         public override void ManagedUpdate() {
+            UpdateHeldStab();
+            UpdateActivation();
             try {
                 if (IsSending() || itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0 ||
                     (embeddedRagdoll != null && item?.mainHandler != null)) {
@@ -237,6 +240,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 handle.SlidingStateChange += Handle_SlidingStateChange;
             }
             RegisterHeldStabEvents();
+            RegisterActivation();
             
             if(IsSending()) {
                 OnHoldStateChanged();
@@ -265,6 +269,7 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal void UnregisterEvents() {
             UnregisterHeldStabEvents();
+            UnregisterActivation();
             ClearEmbeddedCollision();
             if(!registeredEvents) return;
             
@@ -358,6 +363,7 @@ namespace AMP.Network.Client.NetworkComponents {
             }
             if(owner || itemNetworkData.penetration == null || item?.mainHandler != null) ClearEmbeddedCollision();
             UpdateHeldStab();
+            UpdateActivation();
             
             if(item != null) {
                 bool active = itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY;
