@@ -1,5 +1,6 @@
 ﻿using AMP.Data;
 using AMP.Extension;
+using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Packets.Implementation;
 using System;
@@ -167,7 +168,7 @@ namespace AMP.Network.Data.Sync {
 
         internal void Despawn() {
             Creature c = creature;
-            networkCreature?.UnregisterEvents();
+            NetworkPlayerCreature network = _networkCreature;
             
             creature = null;
             _networkCreature = null;
@@ -175,8 +176,15 @@ namespace AMP.Network.Data.Sync {
             spawnRequest++; // Makes a spawn that is still running get thrown away once it finishes
 
             if(c == null) return;
-            // A merge that is still loaded would get unloaded by the game when the creature goes away, which fails for other players
-            if(c.mana != null) AMP.GameInteraction.RemoteSpellMerge.UnloadMerge(c.mana);
+            try {
+                if(network == null) network = c.GetComponent<NetworkPlayerCreature>();
+                network?.UnregisterEvents();
+                // Remote merges need the stand-in hand to unload.
+                if(c.mana != null) AMP.GameInteraction.RemoteSpellMerge.UnloadMerge(c.mana);
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't fully tear down the remote avatar for {name} ({clientId}).\n{e}");
+            }
+
             try {
                 c.Despawn();
             } catch(Exception) {

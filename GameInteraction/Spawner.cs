@@ -53,8 +53,9 @@ namespace AMP.GameInteraction {
                         Log.Debug(Defines.CLIENT, $"Spawned Character for Player {pnd.name} ({pnd.clientId} / {pnd.creatureId})");
                     } catch(Exception e) {
                         Log.Err(Defines.CLIENT, $"Setting up the character for Player {pnd.name} ({pnd.clientId}) failed: {e}");
+                        if(spawnRequest == pnd.spawnRequest) pnd.Despawn();
                     } finally {
-                        pnd.isSpawning = false;
+                        if(spawnRequest == pnd.spawnRequest) pnd.isSpawning = false;
                     }
                 }));
 
