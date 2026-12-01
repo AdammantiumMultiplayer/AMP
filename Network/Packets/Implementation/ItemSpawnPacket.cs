@@ -13,7 +13,6 @@ using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
 using Netamite.Server.Definition;
 using System;
-using System.Linq;
 using ThunderRoad;
 using UnityEngine;
 
@@ -102,13 +101,14 @@ namespace AMP.Network.Packets.Implementation {
                     exisitingSync.clientsideId = 0; // Server had the item already known, so reset that its been spawned by the player
                 }
 
-                ClientSync ownerSync = ModManager.clientSync;
+                ClientSync sync = ModManager.clientSync;
                 Dispatcher.Enqueue(() => {
-                    if(isMagicProjectile && type == MeteorVisuals.ItemId) {
-                        if(ModManager.clientSync != ownerSync) return;
-                        Item meteor = exisitingSync.clientsideItem;
-                        if(meteor == null || meteor.spawnTime != exisitingSync.meteorSpawnTime || !meteor.isActiveAndEnabled) {
-                            if(ownerSync.syncData.items.TryRemove(itemId, out _)) new ItemDespawnPacket(itemId).SendToServerReliable();
+                    if(exisitingSync.isMagicProjectile) {
+                        if(ModManager.clientSync != sync) return;
+
+                        Item item = exisitingSync.clientsideItem;
+                        if(item == null || item.spawnTime != exisitingSync.localSpawnTime || !item.isActiveAndEnabled) {
+                            if(sync.syncData.items.TryRemove(itemId, out _)) new ItemDespawnPacket(itemId).SendToServerReliable();
                             return;
                         }
                     }
@@ -123,17 +123,18 @@ namespace AMP.Network.Packets.Implementation {
                 ItemNetworkData ind = new ItemNetworkData();
                 ind.Apply(this);
 
-                if(ind.isMagicProjectile && ind.dataId == MeteorVisuals.ItemId) {
-                    var sync = ModManager.clientSync;
-                    if(sync.syncData.items.TryAdd(ind.networkedId, ind)) {
-                        Dispatcher.Enqueue(() => {
-                            if(ModManager.clientSync == sync && sync.syncData.items.ContainsKey(ind.networkedId)) Spawner.TrySpawnItem(ind);
-                        });
-                    }
-                    return true;
-                }
-
+                ClientSync sync = ModManager.clientSync;
+                // A despawn can arrive before the main thread handles the spawn.
+                if(ind.isMagicProjectile && !sync.syncData.items.TryAdd(ind.networkedId, ind)) return true;
                 Dispatcher.Enqueue(() => {
+                    if(ModManager.clientSync != sync) return;
+                    if(ind.isMagicProjectile) {
+                        if(sync.syncData.items.TryGetValue(ind.networkedId, out ItemNetworkData current) && current == ind) {
+                            Spawner.TrySpawnItem(ind);
+                        }
+                        return;
+                    }
+
                     ThunderRoad.Item item_found = SyncFunc.DoesItemAlreadyExist(ind, ThunderRoad.Item.allActive);
 
                     if(item_found == null) {
@@ -146,7 +147,7 @@ namespace AMP.Network.Packets.Implementation {
 
                         ind.StartNetworking();
                     }
-                    ModManager.clientSync.syncData.items.TryAdd(ind.networkedId, ind);
+                    sync.syncData.items.TryAdd(ind.networkedId, ind);
                 });
             }
             return true;

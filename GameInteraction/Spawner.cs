@@ -288,8 +288,8 @@ namespace AMP.GameInteraction {
                 itemData.SpawnAsync((item) => {
                     if(isMeteor) itemNetworkData.isSpawning = false;
                     if(item == null) return;
-                    if(isMeteor && (ModManager.clientSync != sync ||
-                       !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
+                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
+                        !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
                         item.Despawn();
                         return;
                     }
