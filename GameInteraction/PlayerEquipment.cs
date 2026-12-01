@@ -13,8 +13,7 @@ namespace AMP.GameInteraction {
         }
 
         internal static void Apply(PlayerNetworkData pnd) {
-            if(pnd == null) return;
-            if(pnd.creature == null) return;
+            if(pnd == null || pnd.creature == null || !pnd.HasAppearance) return;
 
             Apply(pnd.creature, pnd.colors, pnd.equipment, pnd.ethnicGroup);
         }

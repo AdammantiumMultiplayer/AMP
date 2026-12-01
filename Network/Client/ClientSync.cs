@@ -129,9 +129,7 @@ namespace AMP.Network.Client {
                 try {
                     if(syncData.myPlayerData == null) syncData.myPlayerData = new PlayerNetworkData();
                     if(Player.local != null && Player.currentCreature != null) {
-                        if(syncData.myPlayerData.creature == null) {
-                            syncData.myPlayerData.creature = Player.currentCreature;
-
+                        if(syncData.myPlayerData.creature != Player.currentCreature) {
                             syncData.myPlayerData.clientId = ModManager.clientInstance.netclient.ClientId;
 
                             syncData.myPlayerData.height = Player.currentCreature.GetHeight();
@@ -144,14 +142,16 @@ namespace AMP.Network.Client {
 
                             syncData.myPlayerData.uniqueId = SystemInfo.deviceUniqueIdentifier;
 
-                            new PlayerDataPacket(syncData.myPlayerData, SystemInfo.deviceUniqueIdentifier).SendToServerReliable();
-
                             CreatureEquipment.Read(syncData.myPlayerData);
+                            syncData.myPlayerData.creature = Player.currentCreature;
+                            syncData.myPlayerData.avatarGeneration++;
+                            new PlayerDataPacket(syncData.myPlayerData, SystemInfo.deviceUniqueIdentifier).SendToServerReliable();
                             new PlayerEquipmentPacket(syncData.myPlayerData).SendToServerReliable();
 
                             SendModListToServer();
 
                             localPlayer = Player.currentCreature.gameObject.GetElseAddComponent<NetworkLocalPlayer>();
+                            localPlayer.SendHealthPacket();
 
                             SendMyPos(true);
 
@@ -421,8 +421,7 @@ namespace AMP.Network.Client {
                     pnd.isSpawning = false;
                 }
 
-                // Spawner.TrySpawnPlayer only spawns if the creature is gone, so there is no point checking anything else
-                if(pnd.creature == null && !pnd.isSpawning && pnd.receivedPos) {
+                if(pnd.creature == null && !pnd.isSpawning && pnd.receivedPos && pnd.HasAppearance) {
                     //Log.Warn(Defines.CLIENT, "Player despawned, trying to respawn!");
                     Spawner.TrySpawnPlayer(pnd);
 
@@ -461,9 +460,13 @@ namespace AMP.Network.Client {
         // The Dispatcher runs inside the games update loop, coroutines only resume after all Updates are done.
         // Reading the ragdoll at that point made the other players only see the hands move.
         internal void SendMyPos(bool force = false) {
+            var player = syncData.myPlayerData;
+            Creature creature = player.creature;
+            int generation = player.avatarGeneration;
             Dispatcher.Enqueue(() => {
-                if(Player.currentCreature == null) return;
-                //if(Player.currentCreature.ragdoll.ik.handLeftTarget == null) return;
+                if(ModManager.clientSync != this || ModManager.clientInstance?.allowTransmission != true ||
+                   creature == null || Player.currentCreature != creature || player.creature != creature ||
+                   !player.HasAvatar(generation) || LevelInfo.IsLoading()) return;
 
                 SendMyRagdollPosition(force);
                 CheckHandPoses();
@@ -616,6 +619,14 @@ namespace AMP.Network.Client {
             voiceClient?.RemoveClient(ps.clientId);
 
             if(!stopped) Dispatcher.Enqueue(() => { UI.IngameModUI.currentUI?.RefreshPage(); });
+        }
+
+        internal void QueueAvatarUpdate(int id, int generation, Action<PlayerNetworkData> apply) {
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync == this && syncData.players.TryGetValue(id, out var player) && player.HasAvatar(generation)) {
+                    apply(player);
+                }
+            });
         }
 
         internal void MovePlayer(PlayerNetworkData pnd) {

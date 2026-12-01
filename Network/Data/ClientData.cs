@@ -44,7 +44,7 @@ namespace AMP.Network.Data {
         public PlayerNetworkData player {
             get {
                 if(_player == null) {
-                    _player = new PlayerNetworkData() { clientId = ClientId };
+                    Interlocked.CompareExchange(ref _player, new PlayerNetworkData() { clientId = ClientId }, null);
                 }
 
                 return _player;

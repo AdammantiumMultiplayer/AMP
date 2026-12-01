@@ -41,8 +41,9 @@ namespace AMP.Network.Data.Sync {
         public float health = 1f;
         
         internal string[] equipment = new string[0];
-        internal Color[] colors = new Color[6];
+        internal Color[] colors;
         internal string ethnicGroup;
+        internal bool HasAppearance => colors != null;
         
         // Client only stuff
         internal bool isSpawning = false;
@@ -66,10 +67,41 @@ namespace AMP.Network.Data.Sync {
         public string uniqueId = "";
         
         internal ClientData lastDamager;
+        internal int avatarGeneration;
+        private bool avatarRetired;
         #endregion
         
         #region Packet Generation and Reading
-        internal void Apply(PlayerDataPacket p) {
+        internal bool HasAvatar(int generation) {
+            return generation > 0 && avatarGeneration == generation && !avatarRetired;
+        }
+
+        internal bool RetireAvatar(int generation) {
+            if(!HasAvatar(generation)) return false;
+            avatarRetired = true;
+            receivedPos = false;
+            return true;
+        }
+
+        internal bool Apply(PlayerDataPacket p, bool remote = false) {
+            if(p.avatarGeneration <= 0 || p.avatarGeneration < avatarGeneration ||
+               (p.avatarGeneration == avatarGeneration && avatarRetired)) return false;
+            if(p.avatarGeneration != avatarGeneration) {
+                if(remote && (creature != null || isSpawning)) Despawn();
+                avatarGeneration = p.avatarGeneration;
+                avatarRetired = false;
+                receivedPos = false;
+                lastRagdollTimestamp = 0;
+                ragdollPositions = ragdollVelocity = ragdollAngularVelocity = null;
+                ragdollRotations = null;
+                handLeftPos = handLeftRot = handRightPos = handRightRot = headPos = headRot = Vector3.zero;
+                equipment = Array.Empty<string>();
+                colors = null;
+                ethnicGroup = "";
+                health = 1f;
+                lastDamager = null;
+            }
+
             clientId   = p.clientId;
             name       = p.name;
 
@@ -80,12 +112,15 @@ namespace AMP.Network.Data.Sync {
             rotationY = p.playerRotY;
 
             uniqueId  = p.uniqueId;
+            return true;
         }
 
-        internal void Apply(PlayerEquipmentPacket p) {
+        internal bool Apply(PlayerEquipmentPacket p) {
+            if(p.colors == null || p.colors.Length != 6) return false;
             colors      = p.colors;
-            equipment   = p.equipment;
+            equipment   = p.equipment ?? Array.Empty<string>();
             ethnicGroup = p.ethnicGroup;
+            return true;
         }
 
         internal void Apply(PlayerPositionPacket p) {
@@ -108,8 +143,8 @@ namespace AMP.Network.Data.Sync {
             position = p.position;
             rotationY = p.rotationY;
 
-            if(  p.ragdollPositions.Length == 0 
-              || p.ragdollRotations.Length == 0) {
+            if(p.ragdollPositions == null || p.ragdollPositions.Length == 0 ||
+               p.ragdollRotations == null || p.ragdollRotations.Length == 0) {
                 ragdollPositions       = null;
                 ragdollRotations       = null;
                 ragdollVelocity        = null;

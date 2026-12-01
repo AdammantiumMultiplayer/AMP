@@ -20,6 +20,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar(true)] public float  middleWeight;
         [SyncedVar(true)] public float  ringWeight;
         [SyncedVar(true)] public float  littleWeight;
+        [SyncedVar]       public int    avatarGeneration;
 
         public HandPositionPacket() { }
 
@@ -46,6 +47,7 @@ namespace AMP.Network.Packets.Implementation {
             this.creatureId   = ind.clientId;
             this.creatureType = (byte)ItemHolderType.PLAYER;
             this.side         = (byte)side;
+            this.avatarGeneration = ind.avatarGeneration;
 
             ReadHand(ind.creature.GetHand(side));
         }
@@ -61,45 +63,40 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            Creature creature = null;
-
-            switch(creatureType) {
-                case (byte) ItemHolderType.PLAYER:
-                    if(ModManager.clientSync.syncData.players.ContainsKey(creatureId)) {
-                        PlayerNetworkData ps = ModManager.clientSync.syncData.players[creatureId];
-                        creature = ps.creature;
-                        //name = "player " + ps.name;
-                    }
-                    break;
-                case (byte) ItemHolderType.CREATURE:
-                    if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                        CreatureNetworkData cs = ModManager.clientSync.syncData.creatures[creatureId];
-                        creature = cs.creature;
-                        //name = "creature " + cs.creatureType;
-                    }
-                    break;
-                default: break;
+            var sync = ModManager.clientSync;
+            if(creatureType == (byte) ItemHolderType.PLAYER) {
+                sync?.QueueAvatarUpdate(creatureId, avatarGeneration, player => ApplyHand(player.creature));
+            } else if(creatureType == (byte) ItemHolderType.CREATURE && sync != null &&
+                      sync.syncData.creatures.TryGetValue(creatureId, out var npc)) {
+                Creature creature = npc.creature;
+                Dispatcher.Enqueue(() => ApplyHand(creature));
             }
-
-            Dispatcher.Enqueue(() => {
-                if(creature != null) {
-                    RagdollHand hand = creature.GetHand((Side) side);
-                    if(hand != null && hand.poser != null) {
-                        hand.AttachFingerMeshBoneToRagdoll();
-                        hand.poser.UpdatePoseThumb(thumbWeight);
-                        hand.poser.UpdatePoseIndex(indexWeight);
-                        hand.poser.UpdatePoseMiddle(middleWeight);
-                        hand.poser.UpdatePoseRing(ringWeight);
-                        hand.poser.UpdatePoseLittle(littleWeight);
-                    }
-                }
-            });
 
             return true;
         }
 
+        private void ApplyHand(Creature creature) {
+            if(creature == null) return;
+            RagdollHand hand = creature.GetHand((Side) side);
+            if(hand == null || hand.poser == null) return;
+            hand.AttachFingerMeshBoneToRagdoll();
+            hand.poser.UpdatePoseThumb(thumbWeight);
+            hand.poser.UpdatePoseIndex(indexWeight);
+            hand.poser.UpdatePoseMiddle(middleWeight);
+            hand.poser.UpdatePoseRing(ringWeight);
+            hand.poser.UpdatePoseLittle(littleWeight);
+        }
+
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            server.SendToAllExcept(this, client.ClientId);
+            if(creatureType == (byte) ItemHolderType.PLAYER) {
+                if(creatureId != client.ClientId) return true;
+                var player = client.player;
+                lock(player) {
+                    if(player.HasAvatar(avatarGeneration)) server.SendToAllExcept(this, client.ClientId);
+                }
+            } else {
+                server.SendToAllExcept(this, client.ClientId);
+            }
             return true;
         }
     }

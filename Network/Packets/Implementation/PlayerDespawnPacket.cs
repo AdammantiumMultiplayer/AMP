@@ -15,6 +15,7 @@ namespace AMP.Network.Packets.Implementation {
     [PacketDefinition((byte) PacketType.PLAYER_DESPAWN)]
     public class PlayerDespawnPacket : AMPPacket {
         [SyncedVar]       public int     clientId;
+        [SyncedVar]       public int     avatarGeneration;
 
         public PlayerDespawnPacket() { }
 
@@ -25,18 +26,13 @@ namespace AMP.Network.Packets.Implementation {
         public PlayerDespawnPacket(PlayerNetworkData pnd) 
             : this( clientId:   pnd.clientId
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.players.ContainsKey(clientId)) {
-                Dispatcher.Enqueue(() => {
-                    PlayerNetworkData pnd = ModManager.clientSync.syncData.players[clientId];
-                    pnd.Despawn();
-                    pnd.receivedPos = false;
-                });
-            }
-            
+            ModManager.clientSync?.QueueAvatarUpdate(clientId, avatarGeneration, pnd => {
+                if(pnd.RetireAvatar(avatarGeneration)) pnd.Despawn();
+            });
             return true;
         }
 

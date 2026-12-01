@@ -104,7 +104,14 @@ namespace AMP.Network.Packets.Implementation {
 
             if(level.Equals("characterselection", StringComparison.OrdinalIgnoreCase)) return true;
 
-            server.SendToAllExcept(new PlayerDespawnPacket(client.ClientId), client.ClientId);
+            if(eventTime == EventTime.OnStart && client._player != null) {
+                var player = client.player;
+                lock(player) {
+                    if(player.RetireAvatar(player.avatarGeneration)) {
+                        server.SendToAllExcept(new PlayerDespawnPacket(player), client.ClientId);
+                    }
+                }
+            }
             if (!(
                    level.Equals(ModManager.serverInstance.currentLevel, StringComparison.OrdinalIgnoreCase)
                 && LevelInfo.SameMode(mode, ModManager.serverInstance.currentMode)
@@ -125,7 +132,6 @@ namespace AMP.Network.Packets.Implementation {
                 if(eventTime == EventTime.OnStart) {
                     Log.Info(Defines.SERVER, $"{client.ClientName} started to load level {level} with mode {mode}.");
                     server.SendToAllExcept(new PrepareLevelChangePacket(client.ClientName, level, mode), client.ClientId);
-                    server.SendToAllExcept(new PlayerDespawnPacket(client.ClientId), client.ClientId);
                     
                     ServerEvents.InvokeOnPlayerLevelLoading(client, level, mode, option_dict);
 

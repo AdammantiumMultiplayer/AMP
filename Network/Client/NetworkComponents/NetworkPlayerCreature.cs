@@ -15,6 +15,7 @@ using UnityEngine;
 namespace AMP.Network.Client.NetworkComponents {
     internal class NetworkPlayerCreature : NetworkCreature {
 
+        private int avatarGeneration;
         internal Transform handLeftTarget;
         internal Transform handRightTarget;
         internal Transform headTarget;
@@ -80,6 +81,7 @@ namespace AMP.Network.Client.NetworkComponents {
         internal void Init(PlayerNetworkData playerNetworkData) {
             if(this.playerNetworkData != playerNetworkData) registeredEvents = false;
             this.playerNetworkData = playerNetworkData;
+            avatarGeneration = playerNetworkData.avatarGeneration;
 
             targetPos = this.playerNetworkData.position;
             //Log.Warn("INIT Player");
@@ -456,7 +458,9 @@ namespace AMP.Network.Client.NetworkComponents {
             if(damage >= 0) return;
             creature.currentHealth = creature.maxHealth;
 
-            new PlayerHealthChangePacket(playerNetworkData.clientId, damage, collisionInstance.impactVelocity, collisionInstance.IsDoneByPlayer()).SendToServerReliable();
+            new PlayerHealthChangePacket(playerNetworkData.clientId, damage, collisionInstance.impactVelocity, collisionInstance.IsDoneByPlayer()) {
+                targetAvatarGeneration = avatarGeneration
+            }.SendToServerReliable();
             
             Log.Debug(Defines.CLIENT, $"Damaged player {playerNetworkData.name} with {damage} damage and {collisionInstance.impactVelocity} force.");
         }
@@ -466,7 +470,9 @@ namespace AMP.Network.Client.NetworkComponents {
             if(healer == null) return;
             if(!healer.isPlayer) return;
 
-            new PlayerHealthChangePacket(playerNetworkData.clientId, heal, Vector3.zero).SendToServerReliable();
+            new PlayerHealthChangePacket(playerNetworkData.clientId, heal, Vector3.zero) {
+                targetAvatarGeneration = avatarGeneration
+            }.SendToServerReliable();
             Log.Debug(Defines.CLIENT, $"Healed {playerNetworkData.name} with {heal} heal.");
         }
 
