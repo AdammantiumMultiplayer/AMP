@@ -142,9 +142,9 @@ namespace AMP.GameInteraction {
             foreach(RagdollPart ragdollPart in creature.ragdoll.parts) {
                 //foreach(HandleRagdoll hr in ragdollPart.handles) { UnityEngine.Object.Destroy(hr.gameObject); }// hr.enabled = false;
                 //ragdollPart.handles.Clear();
-                ragdollPart.sliceAllowed = false;
                 ragdollPart.DisableCharJointLimit();
             }
+            creature.PreventDismemberment();
 
             CreatureEquipment.Apply(pnd);
 

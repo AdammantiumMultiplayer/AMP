@@ -10,7 +10,7 @@ namespace AMP.Network.Client {
 
         internal static NetworkLocalPlayer Instance;
 
-        void Awake() {
+        protected void Awake() {
             creature = Player.currentCreature;
 
             Instance = this;

@@ -405,6 +405,24 @@ namespace AMP.Extension {
             }
         }
 
+        /// <summary>
+        /// Makes sure no part can come off. sliceAllowed alone isn't enough, a joint that breaks (ripping, enabled by grabbing, telekinesis or slow motion)
+        /// slices the part without checking it (RagdollPart.OnJointBreak).
+        /// </summary>
+        internal static void PreventDismemberment(this Creature creature) {
+            if(creature == null || creature.ragdoll == null) return;
+
+            foreach(RagdollPart part in creature.ragdoll.parts) {
+                if(part == null) continue;
+                part.sliceAllowed = false;
+                part.ripBreak = false; // EnableCharJointBreakForce doesn't do anything without it
+                if(part.characterJoint != null) {
+                    part.characterJoint.breakForce = Mathf.Infinity;
+                    part.characterJoint.breakTorque = Mathf.Infinity;
+                }
+            }
+        }
+
         internal static bool IsRagdolled(this Creature creature) {
             return (ModManager.safeFile.modSettings.useAdvancedNpcSyncing && creature.ragdoll.state != Ragdoll.State.NoPhysic)
                 || creature.isKilled

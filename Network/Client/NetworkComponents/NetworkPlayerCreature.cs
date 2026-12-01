@@ -309,6 +309,9 @@ namespace AMP.Network.Client.NetworkComponents {
 
             physicsParts = drivenParts.Count > 0 ? new HashSet<RagdollPart>(drivenParts.Select(entry => entry.Key)) : null;
 
+            // The state change (base.UpdateCreature) can reset the joints, players must never lose a part
+            creature.PreventDismemberment();
+
             // The arms are moved by physics now, so they have to be able to pass through the body (the arm swing goes down along the legs).
             // The self collision gets turned off when the player spawns, but the ragdoll state change (base.UpdateCreature) can bring parts of it back.
             if(drivenParts.Count > 0) creature.SetSelfCollision(false);

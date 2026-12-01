@@ -23,13 +23,8 @@ namespace AMP.Network.Client.NetworkComponents {
         private bool wasKinematicBeforeEmbedding;
         
         internal void Init(ItemNetworkData itemNetworkData) {
-            if(this.itemNetworkData != itemNetworkData) {
-                UnregisterHeldStabEvents();
-                UnregisterActivation();
-                ClearEmbeddedCollision();
-                registeredEvents = false;
-                sentPenetration = null;
-            }
+            CaptureKinematicState(); // Before SetOwnership below, UpdateItem makes items of others kinematic
+            if(this.itemNetworkData != itemNetworkData) registeredEvents = false;
             this.itemNetworkData = itemNetworkData;
             
             targetPos = itemNetworkData.position;
@@ -47,7 +42,7 @@ namespace AMP.Network.Client.NetworkComponents {
             RegisterEvents();
         }
         
-        void Awake() {
+        protected void Awake() {
             OnAwake();
         }
         
@@ -55,13 +50,22 @@ namespace AMP.Network.Client.NetworkComponents {
             item = GetComponent<Item>();
         }
         
-        void Start() {
-            if(item == null) return;
+        protected void Start() {
+            CaptureKinematicState();
+        }
+        
+        // Init runs right after the component got added, before Start. Reading it in Start picked up the kinematic state
+        // UpdateItem sets for items of other players, so the item stayed frozen even after taking it over.
+        private bool kinematicCaptured = false;
+        private void CaptureKinematicState() {
+            if(kinematicCaptured) return;
+            if(item == null || item.physicBody == null) return;
             
             isKinematicItem = item.physicBody.isKinematic;
             if(item.holder != null || item.isGripped || item.handlers?.Count > 0) {
                 isKinematicItem = false;
             }
+            kinematicCaptured = true;
         }
         
         internal override bool IsSending() {
@@ -199,89 +203,96 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private bool registeredEvents = false;
-        internal void RegisterEvents() {
-            if(registeredEvents) return;
-            
-            itemNetworkData.clientsideItem.OnDespawnEvent += Item_OnDespawnEvent;
-            itemNetworkData.clientsideItem.OnTelekinesisGrabEvent += Item_OnTelekinesisGrabEvent;
-            
-            for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
-                Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
-                int index = i;
-                float lastFillUpdate = float.NegativeInfinity;
-                
-                imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
-                    
-                    if(spellData != null && eventTime == EventTime.OnStart && lastFillUpdate <= Time.time - 0.25f) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastFillUpdate = Time.time;
-                    }
-                };
-                imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
-                    
-                    if(spellData != null && eventTime == EventTime.OnStart) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
-                        lastFillUpdate = float.NegativeInfinity;
-                    }
-                };
-                imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
-                    if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
-                    
-                    if(spellData != null && eventTime == EventTime.OnEnd) {
-                        new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount).SendToServerReliable();
-                        lastFillUpdate = amount >= imb.maxEnergy ? Time.time : float.NegativeInfinity;
-                    }
-                };
-            }
-            
-            foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
-                handle.SlidingStateChange += Handle_SlidingStateChange;
-            }
-            RegisterHeldStabEvents();
-            RegisterActivation();
-            
-            if(IsSending()) {
-                OnHoldStateChanged();
-            } else {
-                itemNetworkData.UpdateHoldState();
-            }
-            UpdateItem();
-            
-            registeredEvents = true;
-        }
-        
-        private void Handle_SlidingStateChange(RagdollHand ragdollHand, bool sliding, Handle handle, float position, EventTime eventTime) {
-            if(eventTime == EventTime.OnStart) return;
-            if(!IsSending()) return;
-            
-            //TODO: Fix
-            //itemNetworkData.axisPosition = position;
-            new ItemSlidePacket(itemNetworkData).SendToServerUnreliable();
-        }
+		internal void RegisterEvents() {
+			if(registeredEvents) return;
+
+			itemNetworkData.clientsideItem.OnDespawnEvent += Item_OnDespawnEvent;
+			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent += Item_OnTelekinesisGrabEvent;
+
+			for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
+				Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
+				int index = i;
+
+				imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
+					if(itemNetworkData.networkedId <= 0) return;
+					if(lastImbueUpdate > Time.time - 0.25) return;
+
+					if(spellData != null && eventTime == EventTime.OnStart) {
+						new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
+						lastImbueUpdate = Time.time;
+					}
+				};
+				imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
+					if(itemNetworkData.networkedId <= 0) return;
+					if(lastImbueUpdate > Time.time - 0.25) return;
+
+					if(spellData != null && eventTime == EventTime.OnStart) {
+						new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
+						lastImbueUpdate = Time.time;
+					}
+				};
+				imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
+					if(itemNetworkData.networkedId <= 0) return;
+					if(lastImbueUpdate > Time.time - 0.25) return;
+
+					if(spellData != null && eventTime == EventTime.OnEnd) {
+						new ItemImbuePacket(itemNetworkData.networkedId, spellData.id, index, amount + change).SendToServerReliable();
+						lastImbueUpdate = Time.time;
+					}
+				};
+			}
+
+			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
+				handle.SlidingStateChange += Handle_SlidingStateChange;
+			}
+
+			RegisterDamagerEvents();
+
+			if(IsSending()) {
+				OnHoldStateChanged();
+			}
+			else {
+				itemNetworkData.UpdateHoldState();
+			}
+			UpdateItem();
+
+			registeredEvents = true;
+		}
+
+		private void RegisterDamagerEvents() {
+			foreach(Damager damager in item.GetComponentsInChildren<Damager>()) {
+				damager.OnPenetrateEvent += Damager_PenetrateEvent;
+				damager.OnUnpenetrateEvent += Damager_UnpenetrateEvent;
+			}
+		}
         #endregion
         
         #region Unregister Events
         public override void ManagedOnDisable() {
             UnregisterEvents();
         }
-        
-        internal void UnregisterEvents() {
-            UnregisterHeldStabEvents();
-            UnregisterActivation();
-            ClearEmbeddedCollision();
-            if(!registeredEvents) return;
-            
-            itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
-            itemNetworkData.clientsideItem.OnTelekinesisGrabEvent -= Item_OnTelekinesisGrabEvent;
-            
-            foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
-                handle.SlidingStateChange -= Handle_SlidingStateChange;
-            }
-            
-            registeredEvents = false;
-        }
+
+		internal void UnregisterEvents() {
+			if(!registeredEvents) return;
+
+			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
+			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent -= Item_OnTelekinesisGrabEvent;
+
+			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
+				handle.SlidingStateChange -= Handle_SlidingStateChange;
+			}
+
+			UnregisterDamagerEvents();
+
+			registeredEvents = false;
+		}
+
+		private void UnregisterDamagerEvents() {
+			foreach(Damager damager in item.GetComponentsInChildren<Damager>()) {
+				damager.OnPenetrateEvent -= Damager_PenetrateEvent;
+				damager.OnUnpenetrateEvent -= Damager_UnpenetrateEvent;
+			}
+		}
         #endregion
         
         #region Events
@@ -321,6 +332,45 @@ namespace AMP.Network.Client.NetworkComponents {
             new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
             itemNetworkData.SetOwnership(true);
         }
+
+		private void Handle_SlidingStateChange(RagdollHand ragdollHand, bool sliding, Handle handle, float position, EventTime eventTime) {
+			if(eventTime == EventTime.OnStart) return;
+			if(!IsSending()) return;
+
+			//TODO: Fix
+			//itemNetworkData.axisPosition = position;
+			new ItemSlidePacket(itemNetworkData).SendToServerUnreliable();
+		}
+
+		private void Damager_PenetrateEvent(Damager damager, CollisionInstance collisionInstance, EventTime eventTime) {
+			if(eventTime == EventTime.OnStart) return;
+			if(!IsSending()) return;
+
+			Creature stabbedCreature = collisionInstance.GetAffectedCreature();
+			if(stabbedCreature == null) return;
+			NetworkCreature networkCreature = stabbedCreature.GetComponent<NetworkCreature>();
+			if(networkCreature == null) return;
+
+			Transform target = networkCreature.creature.transform;
+			Vector3 localPoint = target.InverseTransformPoint(collisionInstance.contactPoint);
+			Vector3 localItemPoint = item.transform.InverseTransformPoint(collisionInstance.contactPoint);
+
+			Log.Debug(Defines.CLIENT, $"Event: Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) penetrated creature {networkCreature.creature.name} ({networkCreature.creatureNetworkData.networkedId}).");
+			new DamagerPenetrationPacket(itemNetworkData.networkedId, networkCreature.creatureNetworkData.networkedId, localPoint, localItemPoint, true).SendToServerReliable();
+		}
+		
+		private void Damager_UnpenetrateEvent(Damager damager, CollisionInstance collisionInstance, bool wentThrough, EventTime eventTime) {
+			// We probably dont need that
+			/*if(eventTime == EventTime.OnStart) return;
+			if(!IsSending()) return;
+
+			Creature stabbedCreature = collisionInstance.GetAffectedCreature();
+			if(stabbedCreature == null) return;
+			NetworkCreature networkCreature = stabbedCreature.GetComponent<NetworkCreature>();
+			if(networkCreature == null) return;
+
+			new DamagerPenetrationPacket(itemNetworkData.networkedId, networkCreature.creatureNetworkData.networkedId, false).SendToServerReliable();*/
+		}
         #endregion
         
         internal bool hasSendedFirstTime = false;
@@ -379,6 +429,8 @@ namespace AMP.Network.Client.NetworkComponents {
                         item.physicBody.isKinematic = isKinematicItem; // Restore original state for owned items
                     } else if(active) {
                         item.physicBody.isKinematic = true; // Kinematic so physics doesn't fight network position updates
+                    } else {
+                        item.physicBody.isKinematic = isKinematicItem; // No updates coming in anymore, let it rest with physics again (gravity is on, see above)
                     }
                 }
                 
@@ -396,11 +448,21 @@ namespace AMP.Network.Client.NetworkComponents {
                 NetworkComponentManager.SetTickRate(this, UnityEngine.Random.Range(150, 250), ManagedLoops.Update);
             }
         }
-        
-        internal void UpdateIfNeeded() {
-            if(NetworkComponentManager.GetTickRate(this, ManagedLoops.Update) != 1) {
-                UpdateItem();
-            }
-        }
-    }
+
+		internal void UpdateIfNeeded() {
+			if(NetworkComponentManager.GetTickRate(this, ManagedLoops.Update) != 1) {
+				UpdateItem();
+			}
+		}
+
+		
+		internal void ApplyStabPosition(Creature creature, Vector3 localPoint, Vector3 localItemPoint) {
+			if(creature == null || item?.physicBody?.rigidBody == null) return;
+			
+			Transform target = creature.transform;
+			Vector3 worldPoint = target.TransformPoint(localPoint);
+			Vector3 itemPointOffset = item.transform.TransformVector(localItemPoint);
+			item.physicBody.rigidBody.position = worldPoint - itemPointOffset;
+		}
+	}
 }

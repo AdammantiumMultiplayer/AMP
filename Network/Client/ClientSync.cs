@@ -881,7 +881,7 @@ namespace AMP.Network.Client {
                     voiceClient.SetInputDevice(ModLoader.currentRecordingDevice);
                     voiceClient.Start();
                     voiceClient.OnTalkingStateChanged += OnVoiceTalkingStateChanged;
-
+                    
                     Dispatcher.Enqueue(() => {
                         OnTalkingStateChanged(false);
                     });

@@ -152,7 +152,7 @@ namespace AMP.Network.Server {
 
                 // Progress and map first, so the Crystal Hunt session is set up before the level gets loaded
                 crystalHuntRelay.SendStored(client);
-
+                
                 if(currentLevel.Length > 0) {
                     Log.Debug(Defines.SERVER, $"Waiting for player {client.ClientName} to load into the level.");
                     netamiteServer.SendTo(client, new LevelChangePacket(currentLevel, currentMode, currentOptions));
@@ -185,7 +185,7 @@ namespace AMP.Network.Server {
             
             client.greeted = true;
             client.LoadedLevel = true;
-
+            
             crystalHuntRelay.UpdateSource();
         }
 

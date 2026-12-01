@@ -293,10 +293,20 @@ namespace AMP.Network.Client.NetworkComponents {
         #endregion
         
         #region Ragdoll Events
+        // Parts sliced because of a CreatureSlicePacket, their slice event shouldn't be sent back
+        private readonly HashSet<RagdollPart> remoteSlicedParts = new HashSet<RagdollPart>();
+        internal void MarkRemoteSlice(RagdollPart part) {
+            if(part != null) remoteSlicedParts.Add(part);
+        }
+
         private void Ragdoll_OnSliceEvent(RagdollPart ragdollPart, EventTime eventTime) {
             if(eventTime == EventTime.OnStart) return;
-            if(!IsSending()) return; //creatureNetworkData.TakeOwnershipPacket().SendToServerReliable();
-            
+
+            if(remoteSlicedParts.Remove(ragdollPart)) return;
+            if(creatureNetworkData == null || creatureNetworkData.networkedId <= 0) return;
+
+            // Also sent when we don't own the creature, otherwise the owner keeps the part attached and its pose pulls it back to the body.
+            // Sending it twice (both sliced it) doesn't matter, TrySlice ignores parts that are already sliced.
             Log.Debug(Defines.CLIENT, $"Event: Creature {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId}) lost {ragdollPart.type}.");
             
             new CreatureSlicePacket(creatureNetworkData.networkedId, ragdollPart).SendToServerReliable();

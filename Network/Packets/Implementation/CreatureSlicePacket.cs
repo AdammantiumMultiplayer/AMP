@@ -53,6 +53,7 @@ namespace AMP.Network.Packets.Implementation {
                     }
 
                     if(rp != null) {
+                        cnd.networkCreature?.MarkRemoteSlice(rp); // Don't send the slice event back
                         cnd.creature.ragdoll.TrySlice(rp);
                     } else {
                         Log.Err(Defines.CLIENT, $"Couldn't slice off {ragdollPartType} from {creatureId}.");

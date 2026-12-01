@@ -105,14 +105,51 @@ namespace AMP.Extension {
             return networkPlayer != null && !networkPlayer.IsSending();
         }
 
-        public static bool IsDoneByAnyProjectile(this CollisionInstance collisionInstance) {
-            if (collisionInstance.sourceColliderGroup) {
-                if (collisionInstance.sourceColliderGroup.collisionHandler.item?.GetComponentInChildren<ItemMagicProjectile>(true) != null) {
-                    return true;
-                }
-            }
-            return false;
-        }
+		public static bool IsDoneByAnyProjectile(this CollisionInstance collisionInstance) {
+			if(collisionInstance.sourceColliderGroup) {
+				if(collisionInstance.sourceColliderGroup.collisionHandler.item?.GetComponentInChildren<ItemMagicProjectile>(true) != null) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+
+		public static Creature GetCausingCreature(this CollisionInstance collisionInstance) {
+			if(collisionInstance.sourceColliderGroup) {
+				if(collisionInstance.sourceColliderGroup.collisionHandler.item?.lastHandler?.creature != null) {
+					return collisionInstance.sourceColliderGroup.collisionHandler.item?.lastHandler?.creature;
+				}
+
+				if(collisionInstance.sourceColliderGroup.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature != null) {
+					return collisionInstance.sourceColliderGroup.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature;
+				}
+			}
+			else {
+				if(collisionInstance.casterHand?.mana.creature != null) {
+					return collisionInstance.casterHand?.mana.creature;
+				}
+
+				if(collisionInstance.targetColliderGroup?.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature != null) {
+					return collisionInstance.targetColliderGroup?.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature;
+				}
+			}
+
+			return null;
+		}
+
+		public static Creature GetAffectedCreature(this CollisionInstance collisionInstance) {
+			if(collisionInstance.targetColliderGroup) {
+				if(collisionInstance.targetColliderGroup.collisionHandler.item?.lastHandler?.creature != null) {
+					return collisionInstance.targetColliderGroup.collisionHandler.item?.lastHandler?.creature;
+				}
+
+				if(collisionInstance.targetColliderGroup.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature != null) {
+					return collisionInstance.targetColliderGroup.collisionHandler.ragdollPart?.ragdoll.creature.lastInteractionCreature;
+				}
+			}
+			return null;
+		}
 
     }
 }
