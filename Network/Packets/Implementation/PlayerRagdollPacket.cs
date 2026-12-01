@@ -122,8 +122,8 @@ namespace AMP.Network.Packets.Implementation {
 
                 pnd.Apply(this);
 
-                sync.MovePlayer(pnd);
-            });
+                pnd.QueuePositionApply();
+            }
             return true;
         }
 

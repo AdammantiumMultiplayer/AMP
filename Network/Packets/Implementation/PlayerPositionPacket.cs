@@ -68,8 +68,9 @@ namespace AMP.Network.Packets.Implementation {
             var sync = ModManager.clientSync;
             sync?.QueueAvatarUpdate(playerId, avatarGeneration, pnd => {
                 pnd.Apply(this);
-                sync.MovePlayer(pnd);
-            });
+
+                pnd.QueuePositionApply();
+            }
             return true;
         }
 

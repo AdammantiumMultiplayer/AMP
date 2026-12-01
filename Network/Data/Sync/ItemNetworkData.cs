@@ -147,6 +147,10 @@ namespace AMP.Network.Data.Sync {
             clientsideItem?.Despawn();
         }
 
+        internal override void ApplyQueuedPosition() {
+            ApplyPositionToItem();
+        }
+
         internal void ApplyPositionToItem() {
             if(networkItem == null) return;
             if(holdingStates != null && holdingStates.Length > 0) return;

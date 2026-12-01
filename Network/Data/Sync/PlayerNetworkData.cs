@@ -159,6 +159,10 @@ namespace AMP.Network.Data.Sync {
             receivedPos = true;
         }
 
+        internal override void ApplyQueuedPosition() {
+            ModManager.clientSync?.MovePlayer(this);
+        }
+
         internal bool Apply(PlayerHealthSetPacket p) {
             float newHealth = p.health;
 
