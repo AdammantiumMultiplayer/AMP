@@ -76,6 +76,9 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
+            // Older clients can still register a blank crystal on the server.
+            if(category == (byte) ItemData.Type.Crystal) return true;
+
             bool already_existed_on_server = false;
             if(clientsideId < 0) {
                 already_existed_on_server = true;
