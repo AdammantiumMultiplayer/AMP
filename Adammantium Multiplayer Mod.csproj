@@ -251,6 +251,7 @@
     <Compile Include="Network\Packets\Implementation\ItemActivationPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemSlidePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemUnsnapPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\ItemShopStatePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemSnapPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemOwnerPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemPositionPacket.cs" />
@@ -286,6 +287,7 @@
     <Compile Include="Network\Packets\PacketType.cs" />
     <Compile Include="Network\Server\Server.cs" />
     <Compile Include="Network\Helper\SyncFunc.cs" />
+    <Compile Include="Network\Helper\WorldHolders.cs" />
     <Compile Include="Network\Server\ServerFunc.cs" />
     <Compile Include="Overlay\GUIManager.cs" />
     <Compile Include="Performance\PerformanceError.cs" />

@@ -16,6 +16,10 @@ namespace AMP.Network.Client {
         internal bool allowTransmission = false;
         internal bool clearedItems = false;
 
+        // The server had items for the level we loaded into, our own copies of the level items (and of the shop stock) get replaced by them.
+        // Reset when loading a level.
+        internal bool levelItemsFromServer = false;
+
         internal NetamiteClient netclient;
 
         public ServerInfoPacket serverInfo = new ServerInfoPacket();

@@ -6,6 +6,7 @@ using AMP.Network.Data;
 using AMP.Network.Data.Sync;
 using AMP.Network.Helper;
 using AMP.Network.Packets.Implementation;
+using AMP.Network.Helper;
 using Netamite.Helper;
 using System;
 using ThunderRoad;
@@ -246,13 +247,19 @@ namespace AMP.Network.Client.NetworkComponents {
 				handle.SlidingStateChange += Handle_SlidingStateChange;
 			}
 
+			itemNetworkData.clientsideItem.OnSnapEvent += Item_OnSnapEvent;
+			itemNetworkData.clientsideItem.OnUnSnapEvent += Item_OnUnSnapEvent;
+			itemNetworkData.clientsideItem.onOwnerChange += Item_OnOwnerChange;
+
 			RegisterDamagerEvents();
 
 			if(IsSending()) {
 				OnHoldStateChanged();
 			}
 			else {
-				itemNetworkData.UpdateHoldState();
+				itemNetworkData.UpdateHoldState(startingSync: true);
+				itemNetworkData.ApplyValue(); // Same price as the original
+				itemNetworkData.ApplyShopState(); // For sale, with price tag
 			}
 			UpdateItem();
 
@@ -281,6 +288,10 @@ namespace AMP.Network.Client.NetworkComponents {
 			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
 				handle.SlidingStateChange -= Handle_SlidingStateChange;
 			}
+
+			itemNetworkData.clientsideItem.OnSnapEvent -= Item_OnSnapEvent;
+			itemNetworkData.clientsideItem.OnUnSnapEvent -= Item_OnUnSnapEvent;
+			itemNetworkData.clientsideItem.onOwnerChange -= Item_OnOwnerChange;
 
 			UnregisterDamagerEvents();
 
@@ -332,6 +343,34 @@ namespace AMP.Network.Client.NetworkComponents {
             new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
             itemNetworkData.SetOwnership(true);
         }
+
+		// Racks and statues in the level, the holders of creatures and items have their own events (see NetworkCreature)
+		private void Item_OnSnapEvent(Holder holder) {
+			if(!WorldHolders.IsWorldHolder(holder)) return;
+			if(!IsSending()) return; // Someone else put it there, we got told by them (or we are applying it right now)
+
+			OnHoldStateChanged();
+		}
+
+		// Bought or sold, whoever did it tells the others. Doesn't need the ownership of the item.
+		private void Item_OnOwnerChange(Item.Owner oldOwner, Item.Owner newOwner) {
+			if(itemNetworkData.applyingShopState) return; // Got told by someone else
+			if(itemNetworkData.networkedId <= 0) return;
+
+			bool forSale = newOwner == Item.Owner.Shopkeeper;
+			if(forSale == itemNetworkData.forSale) return;
+
+			itemNetworkData.forSale = forSale;
+			new ItemShopStatePacket(itemNetworkData).SendToServerReliable();
+			Log.Debug(Defines.CLIENT, $"Event: Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) is {(forSale ? "now for sale" : "not for sale anymore")}.");
+		}
+
+		private void Item_OnUnSnapEvent(Holder holder) {
+			if(!WorldHolders.IsWorldHolder(holder)) return;
+			if(!IsSending()) return;
+
+			OnHoldStateChanged();
+		}
 
 		private void Handle_SlidingStateChange(RagdollHand ragdollHand, bool sliding, Handle handle, float position, EventTime eventTime) {
 			if(eventTime == EventTime.OnStart) return;
@@ -423,14 +462,18 @@ namespace AMP.Network.Client.NetworkComponents {
                 
                 // Only manage kinematic for free-floating items - let B&S handle snapped/held items
                 // B&S sets isKinematic=true in Holder.Snap() and isKinematic=false in Holder.UnSnap()
-                bool isSnappedOrHeld = itemNetworkData.holdingStates != null && itemNetworkData.holdingStates.Length > 0;
+                // The holding states only know creatures and items as holders, a holder in the level (statue, weapon rack) has to be checked on the item itself
+                bool isSnappedOrHeld = (itemNetworkData.holdingStates != null && itemNetworkData.holdingStates.Length > 0)
+                                    || item.holder != null
+                                    || item.isGripped;
                 if(!isSnappedOrHeld) {
                     if(owner) {
                         item.physicBody.isKinematic = isKinematicItem; // Restore original state for owned items
-                    } else if(active) {
-                        item.physicBody.isKinematic = true; // Kinematic so physics doesn't fight network position updates
                     } else {
-                        item.physicBody.isKinematic = isKinematicItem; // No updates coming in anymore, let it rest with physics again (gravity is on, see above)
+                        // Items of others stay where the owner has them, also when no updates come in (resting in a shop / on a shelf).
+                        // Letting them simulate made them slide off and jump back every second (ManagedUpdate places them on the synced position).
+                        // Grabbing it (hand or telekinesis) takes the ownership, which makes it physical again.
+                        item.physicBody.isKinematic = true;
                     }
                 }
                 

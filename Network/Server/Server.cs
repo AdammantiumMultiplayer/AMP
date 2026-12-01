@@ -214,7 +214,7 @@ namespace AMP.Network.Server {
         internal void SendItemsAndCreatures(ClientInformation client) {
             if(items.Count > 0 || creatures.Count > 0) {
                 // Clear all already present stuff first
-                netamiteServer.SendTo(client, new ClearPacket(true, true));
+                netamiteServer.SendTo(client, new ClearPacket(true, true, items.Count > 0));
             }
 
             // Send all spawned creatures to the client

@@ -1,5 +1,6 @@
 using AMP.Data;
 using AMP.Datatypes;
+using AMP.Extension;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Helper;
@@ -60,6 +61,12 @@ namespace AMP.Network.Data.Sync {
         internal ItemPenetrationPacket penetration;
         internal bool meteorImpacted;
 
+        // Value of the item, so the shop gives everyone the same price (see ReadValue / ApplyValue)
+        internal float valueOverride = -1;
+        internal bool isUsed = false;
+
+        // Item is for sale in the shop (owned by the shopkeeper), see ApplyShopState
+        internal bool forSale = false;
         internal bool isSpawning = false;
 
         internal long lastPositionTimestamp = 0;
@@ -76,6 +83,9 @@ namespace AMP.Network.Data.Sync {
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
             useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
+            valueOverride = p.valueOverride;
+            isUsed       = p.isUsed;
+            forSale      = p.forSale;
         }
 
         internal void Apply(ItemPositionPacket p) {
@@ -209,6 +219,14 @@ namespace AMP.Network.Data.Sync {
                         return; // Just exit, no need to do more checks if the item is snapped somewhere on another item
                     }
                 }
+
+                if(WorldHolders.IsWorldHolder(clientsideItem.holder)) {
+                    holdingStates = new ItemHoldingState[] {
+                        new ItemHoldingState(WorldHolders.GetId(clientsideItem.holder), Holder.DrawSlot.None, ItemHolderType.WORLD)
+                    };
+                    axisPosition = new float[0];
+                    return; // Snapped to a rack / statue in the level
+                }
             }
 
             List<ItemHoldingState> states = new List<ItemHoldingState>();
@@ -261,12 +279,15 @@ namespace AMP.Network.Data.Sync {
             }
         }
 
-        internal void UpdateHoldState() {
+        /// <param name="startingSync">The item just started getting synced (spawned from the server or matched with a map default item).
+        /// It doesn't get taken out of a holder in the level then, the server might not know yet that it sits in a rack.
+        /// If it should go into a rack that is full already, it is a duplicate and gets despawned.</param>
+        internal void UpdateHoldState(bool startingSync = false) {
             if(clientsideItem == null) return;
             networkItem?.CheckActivationGrip();
 
             if(holdingStates == null || holdingStates.Length == 0) {
-                if(clientsideItem.holder != null)
+                if(clientsideItem.holder != null && !(startingSync && WorldHolders.IsWorldHolder(clientsideItem.holder)))
                     clientsideItem.holder.UnSnap(clientsideItem);
 
                 if(clientsideItem.mainHandler != null) {
@@ -286,6 +307,28 @@ namespace AMP.Network.Data.Sync {
                 clientsideItem.ResetRagdollCollision();
             } else {
                 ReleaseStaleGrips();
+                ItemHoldingState worldState = holdingStates.FirstOrDefault(s => s != null && s.holderType == ItemHolderType.WORLD);
+                if(worldState != null) {
+                    SnapToWorldHolder(worldState.holderNetworkId, startingSync);
+                    return;
+                }
+
+                // Held or snapped by something else now, take it out of the rack it was in
+                if(WorldHolders.IsWorldHolder(clientsideItem.holder)) {
+                    clientsideItem.holder.UnSnap(clientsideItem);
+                }
+
+                // Check that all hands that grab are registered as grabbing
+                int index = 0;
+                foreach(Handle handle in clientsideItem.handles) {
+                    bool isHeld = holdingStates.Where(s => s.holdingIndex == index).ToArray().Length > 0;
+
+                    if(!isHeld) {
+                        handle?.Release();
+                    }
+
+                    index++;
+                }
 
                 // Check that all hands that should grab are grabbing
                 foreach(ItemHoldingState holdingState in holdingStates) {
@@ -418,6 +461,122 @@ namespace AMP.Network.Data.Sync {
             }
         }
         #endregion
+
+        private void SnapToWorldHolder(int holderId, bool startingSync) {
+            Holder holder = WorldHolders.Find(holderId, clientsideItem.transform.position);
+            if(holder == null) {
+                Log.Warn(Defines.CLIENT, $"Couldn't find the holder {holderId} to put item {dataId} ({networkedId}) into.");
+                return;
+            }
+            if(clientsideItem.holder == holder) return; // Already in there (map default items)
+
+            // Items in there that aren't synced (yet) are local copies of the level, the synced item replaces them
+            foreach(Item occupant in holder.items.ToArray()) {
+                if(occupant == null || occupant == clientsideItem) continue;
+                if(IsSyncedOrPending(occupant)) continue;
+
+                Log.Debug(Defines.CLIENT, $"Despawning unsynced item {occupant.data?.id} in holder {holder.name}, the synced item {dataId} ({networkedId}) goes there.");
+                holder.UnSnap(occupant, true);
+                occupant.Despawn();
+            }
+
+            if(!holder.HasSlotFree()) {
+                if(startingSync) {
+                    // Spawned into a rack that already has a synced item in it, the same item got spawned twice
+                    Log.Debug(Defines.CLIENT, $"Holder {holder.name} is already full, despawning the duplicate item {dataId} ({networkedId}).");
+                    DespawnDuplicate();
+                } else {
+                    Log.Warn(Defines.CLIENT, $"Holder {holder.name} is full, couldn't put item {dataId} ({networkedId}) into it.");
+                }
+                return;
+            }
+
+            // Let go of it first, the holder doesn't take items that are still held
+            if(clientsideItem.holder != null) clientsideItem.holder.UnSnap(clientsideItem);
+            foreach(Handle handle in clientsideItem.handles) {
+                handle.Release();
+            }
+
+            holder.Snap(clientsideItem);
+            Log.Debug(Defines.CLIENT, $"Put item {dataId} ({networkedId}) into holder {holder.name}.");
+        }
+
+        /// <summary>
+        /// Reads what the shop calculates the price from: the value the item has on its own (stock of a shop, rewards) and if it is used
+        /// </summary>
+        internal void ReadValue() {
+            if(clientsideItem == null) return;
+
+            ContentCustomDataValueOverride valueData;
+            valueOverride = clientsideItem.TryGetCustomData(out valueData) && valueData != null ? valueData.value : -1;
+            isUsed = clientsideItem.isUsed;
+            forSale = clientsideItem.owner == Item.Owner.Shopkeeper;
+        }
+
+        /// <summary>
+        /// Gives our copy of the item the value of the original, otherwise every player gets a different price for it
+        /// </summary>
+        internal void ApplyValue() {
+            if(clientsideItem == null) return;
+
+            if(valueOverride >= 0) clientsideItem.SetValue(valueOverride);
+            clientsideItem.isUsed = isUsed;
+        }
+
+        internal bool applyingShopState = false;
+
+        /// <summary>
+        /// Puts the item up for sale (shopkeeper owns it, price tag) or takes it out of the shop, like the synced state says.
+        /// Items owned by the shopkeeper get stored into the shop stock of the save when leaving the level, so every player ends up with the same stock.
+        /// </summary>
+        internal void ApplyShopState() {
+            if(clientsideItem == null) return;
+
+            applyingShopState = true;
+            try {
+                if(forSale) {
+                    if(clientsideItem.owner != Item.Owner.Shopkeeper) clientsideItem.SetOwner(Item.Owner.Shopkeeper);
+                    if(Shop.local != null && clientsideItem.GetComponentInChildren<ShopPriceTag>(true) == null) {
+                        Shop.local.AddPriceTags(clientsideItem);
+                    }
+                } else {
+                    if(clientsideItem.owner == Item.Owner.Shopkeeper) {
+                        clientsideItem.SetOwner(Item.Owner.Player);
+                        if(Shop.local != null) Shop.local.RemovePriceTags(clientsideItem);
+                    }
+                }
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't apply the shop state of item {dataId} ({networkedId}): {e}");
+            } finally {
+                applyingShopState = false;
+            }
+        }
+
+        // Synced, or sent to the server and waiting for its network id
+        private static bool IsSyncedOrPending(Item item) {
+            NetworkItem ni = item.GetComponent<NetworkItem>();
+            if(ni != null && ni.itemNetworkData != null && ni.itemNetworkData.networkedId > 0) return true;
+            return ModManager.clientSync.syncData.items.Values.Any(ind => ind != null && ind.clientsideItem == item);
+        }
+
+        /// <summary>
+        /// Removes the item for everyone, used for items that got spawned twice
+        /// </summary>
+        private void DespawnDuplicate() {
+            if(networkedId > 0) {
+                new ItemDespawnPacket(this).SendToServerReliable();
+                ModManager.clientSync.syncData.items.TryRemove(networkedId, out _);
+            }
+
+            NetworkItem ni = networkItem;
+            if(ni != null) {
+                ni.UnregisterEvents(); // The despawn event would send it again
+                UnityEngine.Object.Destroy(ni); // Items get pooled, it must not stay on the item
+            }
+            networkedId = 0;
+
+            Despawn();
+        }
 
         #region Check Functions
         internal bool AllowSyncGrabEvent() {

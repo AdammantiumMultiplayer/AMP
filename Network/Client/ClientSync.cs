@@ -779,6 +779,20 @@ namespace AMP.Network.Client {
             if(IsLocalCrystal(item)) return;
             if(!LevelInfo.IsInActiveArea(item.transform.position)) return;
 
+            // The shop stock comes from the player that loaded the level first. Our shop puts the same stock (synced save) out again, which would double it.
+            // Despawning takes it out of our stock, the synced copies belong to the shopkeeper as well and get stored back into it when leaving the level.
+            if(item.owner == Item.Owner.Shopkeeper && ModManager.clientInstance.levelItemsFromServer && Config.DESPAWN_LOCAL_ITEMS_ON_LEVEL_LOAD) {
+                Log.Debug(Defines.CLIENT, $"Despawning our copy of shop item {item.data.id}, the shop stock comes from the server.");
+                item.Despawn();
+                return;
+            }
+
+            //foreach(ItemNetworkData sync in ModManager.clientSync.syncData.items.Values) {
+            //    if(item.Equals(sync.clientsideItem)) {
+            //        return;
+            //    }
+            //}
+
             ItemNetworkData itemSync = new ItemNetworkData() {
                 dataId = projectile?.imbueSpellCastCharge?.id ?? item.data.id,
                 category = item.data.type,
@@ -790,6 +804,8 @@ namespace AMP.Network.Client {
             };
             
             itemSync.useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile);
+            itemSync.ReadValue();
+
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);
             if(foundItem != null) { // Item already exists in the world / spawned by server
                 bool keep = true;
@@ -831,6 +847,44 @@ namespace AMP.Network.Client {
                     ind.UpdateHoldState();
                 }
             }
+        }
+
+        /// <summary>
+        /// Despawns the items of our copy of the level, the server sends its own (see Config.DESPAWN_LOCAL_ITEMS_ON_LEVEL_LOAD).
+        /// Items of the local player are kept, they get synced as usual.
+        /// </summary>
+        internal void DespawnLocalLevelItems() {
+            int count = 0;
+            foreach(Item item in Item.allActive.ToList()) {
+                if(item == null || item.data == null) continue;
+                if(item.GetComponent<NetworkItem>() != null) continue; // Already synced
+                if(item.GetComponent<PaperUI>() != null) continue; // Paper UI is only for this player
+                if(IsSkillCrystal(item)) continue; // Stay local, every player collects their own
+                if(Config.ignoredTypes.Contains(item.data.type)) continue;
+                if(Config.ignoredItems.Contains(item.data.id.ToLower())) continue;
+                if(IsLocalPlayerItem(item)) continue;
+
+                try {
+                    item.Despawn();
+                    count++;
+                } catch(Exception e) {
+                    Log.Err(Defines.CLIENT, e);
+                }
+            }
+            Log.Debug(Defines.CLIENT, $"Despawned {count} local level items, the server already has the items of this level.");
+        }
+
+        // Held, equipped or stored in something the player carries (quiver, holster)
+        private static bool IsLocalPlayerItem(Item item) {
+            Creature player = Player.currentCreature;
+            for(int depth = 0; item != null && depth < 8; depth++) {
+                if(item.handlers != null && item.handlers.Any(hand => hand != null && hand.creature == player)) return true;
+                if(item.isTelekinesisGrabbed) return true;
+                if(item.holder == null) return false;
+                if(item.holder.creature != null) return item.holder.creature == player || item.holder.creature.isPlayer;
+                item = item.holder.parentItem; // Something in a quiver, check the quiver
+            }
+            return false;
         }
 
         internal void CleanCollidingItems() {

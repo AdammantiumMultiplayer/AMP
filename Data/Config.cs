@@ -107,7 +107,12 @@ namespace AMP.Data {
         public const float REQUIRED_HAND_POSE_CHANGE = 0.02f;
 
         public static bool PLAYER_FULL_BODY_SYNCING = true;
-       
+
+        // When loading into a level the server already has items for (another player loaded it first), despawn all items of our own copy of the level,
+        // so only the items of the first player get synced. Otherwise the level items get matched by position, which can double them up.
+        // Items of the local player (held, equipped, in a quiver) are kept.
+        public static bool DESPAWN_LOCAL_ITEMS_ON_LEVEL_LOAD = false;
+        
         public const float SHORT_WAIT_DELAY = 0.01f;
         public const float LONG_WAIT_DELAY = 0.05f;
 

@@ -71,6 +71,7 @@ namespace AMP {
                 CrystalHuntSync.OnLevelLoaded();
             } else if(eventTime == EventTime.OnStart) {
                 ModManager.clientInstance.allowTransmission = false;
+                ModManager.clientInstance.levelItemsFromServer = false;
 
                 // The player changing the level doesn't get a PrepareLevelChangePacket, so reset the other players here as well,
                 // otherwise a spawn that was running during the level change can keep isSpawning stuck forever

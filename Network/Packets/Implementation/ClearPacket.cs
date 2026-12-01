@@ -1,4 +1,5 @@
-﻿using AMP.Logging;
+﻿using AMP.Data;
+using AMP.Logging;
 using AMP.Network.Client;
 using AMP.Network.Data.Sync;
 using AMP.Threading;
@@ -13,12 +14,14 @@ namespace AMP.Network.Packets.Implementation {
     public class ClearPacket : AMPPacket {
         [SyncedVar] public bool clearItems = true;
         [SyncedVar] public bool clearCreatures = true;
+        [SyncedVar] public bool serverHasItems = false; // The server sends its item list right after, see Config.DESPAWN_LOCAL_ITEMS_ON_LEVEL_LOAD
 
         public ClearPacket() { }
 
-        public ClearPacket(bool clearItems, bool clearCreatures) {
+        public ClearPacket(bool clearItems, bool clearCreatures, bool serverHasItems = false) {
             this.clearItems = clearItems;
             this.clearCreatures = clearCreatures;
+            this.serverHasItems = serverHasItems;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -62,6 +65,14 @@ namespace AMP.Network.Packets.Implementation {
                     ModManager.clientSync.syncData.items.Clear();
                 }
                 ModManager.clientInstance.clearedItems = true;
+
+                ModManager.clientInstance.levelItemsFromServer = serverHasItems;
+                if(serverHasItems && Config.DESPAWN_LOCAL_ITEMS_ON_LEVEL_LOAD) {
+                    // Queued before the item spawn packets of the server get processed, so none of the level items get matched with them
+                    Dispatcher.Enqueue(() => {
+                        ModManager.clientSync.DespawnLocalLevelItems();
+                    });
+                }
             }
 
             return true;

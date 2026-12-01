@@ -3,6 +3,7 @@
         NONE        = (byte) 0,
         ITEM,
         PLAYER,
-        CREATURE
+        CREATURE,
+        WORLD       // Holder in the level (weapon rack, statue), see WorldHolders
     }
 }

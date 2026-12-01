@@ -27,6 +27,9 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar]       public Vector3 position;
         [SyncedVar(true)] public Vector3 rotation;
         [SyncedVar]       public bool    isMagicProjectile;
+        [SyncedVar]       public float   valueOverride = -1; // Price of the item if it has its own (shop stock, rewards), -1 if it uses the default of its data
+        [SyncedVar]       public bool    isUsed;             // Used items are worth less in the shop
+        [SyncedVar]       public bool    forSale;            // Belongs to the shopkeeper (shop stock), gets a price tag
 
         public ItemSpawnPacket() { }
 
@@ -52,6 +55,9 @@ namespace AMP.Network.Packets.Implementation {
                   , rotation:     ind.rotation
                   , isMagicProjectile: ind.isMagicProjectile
                   ) {
+            this.valueOverride = ind.valueOverride;
+            this.isUsed        = ind.isUsed;
+            this.forSale       = ind.forSale;
 
             if(projectile != null) {
                 if(projectile.imbueSpellCastCharge != null) {
