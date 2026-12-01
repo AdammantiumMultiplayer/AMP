@@ -21,6 +21,7 @@ namespace AMP.Network.Client.NetworkComponents {
         internal void Init(ItemNetworkData itemNetworkData) {
             if(this.itemNetworkData != itemNetworkData) {
                 UnregisterHeldStabEvents();
+                UnregisterActivation();
                 registeredEvents = false;
             }
             this.itemNetworkData = itemNetworkData;
@@ -64,6 +65,7 @@ namespace AMP.Network.Client.NetworkComponents {
         internal int lastTime = 0;
         public override void ManagedUpdate() {
             UpdateHeldStab();
+            UpdateActivation();
             try {
                 if (IsSending()) return;
                 if (itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0) return;
@@ -155,6 +157,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 handle.SlidingStateChange += Handle_SlidingStateChange;
             }
             RegisterHeldStabEvents();
+            RegisterActivation();
             
             if(IsSending()) {
                 OnHoldStateChanged();
@@ -183,6 +186,7 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal void UnregisterEvents() {
             UnregisterHeldStabEvents();
+            UnregisterActivation();
             if(!registeredEvents) return;
             
             itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
@@ -271,6 +275,7 @@ namespace AMP.Network.Client.NetworkComponents {
             bool owner = IsSending();
             if(!owner) sentHeldStab = null;
             UpdateHeldStab();
+            UpdateActivation();
             
             if(item != null) {
                 bool active = itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY;

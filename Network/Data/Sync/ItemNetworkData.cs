@@ -54,6 +54,8 @@ namespace AMP.Network.Data.Sync {
 
         internal bool isMagicProjectile = false;
         internal ItemHeldStabPacket heldStab;
+        private Queue<ItemActivationPacket> pendingActivations;
+        private bool replayingActivations;
         internal bool meteorImpacted;
         internal float meteorSpawnTime;
 
@@ -94,6 +96,37 @@ namespace AMP.Network.Data.Sync {
 
         internal void Apply(ItemSlidePacket p) {
             axisPosition = p.axisPosition;
+        }
+
+        internal void Apply(ItemActivationPacket packet) {
+            if(!packet.MatchesGrip(holdingStates)) return;
+            if(pendingActivations == null) pendingActivations = new Queue<ItemActivationPacket>();
+            if(pendingActivations.Count == 16) pendingActivations.Dequeue();
+            pendingActivations.Enqueue(packet);
+            ReplayPendingActivations();
+        }
+
+        internal void ReplayPendingActivations() {
+            var pending = pendingActivations;
+            if(pending == null || replayingActivations) return;
+            replayingActivations = true;
+            try {
+                while(pending == pendingActivations && pending.Count > 0) {
+                    ItemActivationPacket packet = pending.Peek();
+                    if(packet.MatchesGrip(holdingStates)) {
+                        NetworkItem component = networkItem;
+                        if(component == null || !component.TryReplayActivation(packet)) return;
+                    }
+                    pending.Dequeue();
+                }
+                if(pending == pendingActivations) pendingActivations = null;
+            } finally {
+                replayingActivations = false;
+            }
+        }
+
+        internal void ClearPendingActivations() {
+            pendingActivations = null;
         }
 
         internal void PositionChanged() {
@@ -223,6 +256,7 @@ namespace AMP.Network.Data.Sync {
 
         internal void UpdateHoldState() {
             if(clientsideItem == null) return;
+            networkItem?.CheckActivationGrip();
 
             if(holdingStates == null || holdingStates.Length == 0) {
                 if(clientsideItem.holder != null)
@@ -305,6 +339,7 @@ namespace AMP.Network.Data.Sync {
                     }
                 }
             }
+            ReplayPendingActivations();
         }
 
         private void ReleaseStaleGrips() {
