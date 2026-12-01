@@ -14,6 +14,7 @@ using Netamite.Network.Packet.Attributes;
 using Netamite.Server.Definition;
 using System;
 using ThunderRoad;
+using ThunderRoad.Skill.Spell;
 using UnityEngine;
 
 namespace AMP.Network.Packets.Implementation {
@@ -39,7 +40,10 @@ namespace AMP.Network.Packets.Implementation {
             this.isMagicProjectile = isMagicProjectile;
         }
 
-        public ItemSpawnPacket(ItemNetworkData ind) 
+        public ItemSpawnPacket(ItemNetworkData ind)
+            : this(ind, ind.clientsideItem?.GetComponentInChildren<ItemMagicProjectile>(true)) { }
+
+        internal ItemSpawnPacket(ItemNetworkData ind, ItemMagicProjectile projectile)
             : this( itemId:       ind.networkedId
                   , type:         ind.dataId
                   , category:     (byte) ind.category
@@ -49,17 +53,26 @@ namespace AMP.Network.Packets.Implementation {
                   , isMagicProjectile: ind.isMagicProjectile
                   ) {
 
-            ItemMagicProjectile projectile = ind.clientsideItem?.GetComponentInChildren<ItemMagicProjectile>(true);
             if(projectile != null) {
                 if(projectile.imbueSpellCastCharge != null) {
-                    //Log.Debug(projectile.imbueSpellCastCharge.GetFieldValue("meteorEffectId"));
-
                     SpellData spellData = projectile.imbueSpellCastCharge;
                     this.type = spellData.id;
                 }
                 this.isMagicProjectile = true;
             }
-            //Log.Debug(type);
+        }
+
+        internal static bool UsesFireStaffEffect(ItemMagicProjectile projectile) {
+            if(projectile == null || !(projectile.imbueSpellCastCharge is SpellCastProjectile spell) || spell.id != "Fire") return false;
+
+            string effectId = projectile.effectInstance?.effectData?.id;
+            return !string.IsNullOrEmpty(effectId) && effectId == spell.imbueHitProjectileEffectData?.id &&
+                   effectId != spell.imbueUseProjectileEffectData?.id;
+        }
+
+        internal static ItemSpawnPacket Create(ItemNetworkData ind, ItemMagicProjectile projectile = null) {
+            if(ind.useFireStaffEffect) return new FireStaffProjectileSpawnPacket(ind, projectile);
+            return new ItemSpawnPacket(ind, projectile);
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -174,13 +187,13 @@ namespace AMP.Network.Packets.Implementation {
                 was_duplicate = true;
             }
 
-            server.SendTo(client, new ItemSpawnPacket(ind));
+            server.SendTo(client, Create(ind));
 
             if(was_duplicate) return true; // If it was a duplicate, dont send it to other players
 
             ind.clientsideId = 0;
 
-            server.SendToAllExcept(new ItemSpawnPacket(ind), client.ClientId);
+            server.SendToAllExcept(Create(ind), client.ClientId);
 
             ServerEvents.InvokeOnItemSpawned(ind, client);
 

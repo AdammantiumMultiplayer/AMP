@@ -26,10 +26,12 @@ namespace AMP.Network.Helper {
             if(new_item.dataId == MeteorVisuals.ItemId) return null;
             float dist = getCloneDistance(new_item.dataId);
 
+            if(new_item.useFireStaffEffect) return null;
             ItemNetworkData found_item = null;
             float distance = float.MaxValue;
             foreach(KeyValuePair<int, ItemNetworkData> entry in items) {
                 ItemNetworkData item = entry.Value;
+                if(item.useFireStaffEffect) continue;
                 if(item.dataId.Equals(new_item.dataId)) {
                     if(item.isMagicProjectile) continue;
                     if(item.position.CloserThan(new_item.position, dist)) {
@@ -143,6 +145,7 @@ namespace AMP.Network.Helper {
         }
 
         internal static Item DoesItemAlreadyExist(ItemNetworkData new_item, List<Item> items) {
+            if(new_item.useFireStaffEffect) return null;
             float dist = getCloneDistance(new_item.dataId);
 
             Item found_item = null;

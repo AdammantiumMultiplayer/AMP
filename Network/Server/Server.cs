@@ -222,7 +222,7 @@ namespace AMP.Network.Server {
 
             // Send all spawned items to the client
             foreach(KeyValuePair<int, ItemNetworkData> entry in items.ToArray()) {
-                netamiteServer.SendTo(client, new ItemSpawnPacket(entry.Value));
+                netamiteServer.SendTo(client, ItemSpawnPacket.Create(entry.Value));
                 if(entry.Value.holdingStates != null && entry.Value.holdingStates.Length > 0) {
                     netamiteServer.SendTo(client, new ItemSnapPacket(entry.Value));
                 }

@@ -61,6 +61,7 @@ namespace AMP.Network.Data.Sync {
         internal bool isSpawning = false;
 
         internal long lastPositionTimestamp = 0;
+        internal bool useFireStaffEffect;
         #endregion
 
         #region Packet Generation and Reading
@@ -72,6 +73,7 @@ namespace AMP.Network.Data.Sync {
             position     = p.position;
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
+            useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
         }
 
         internal void Apply(ItemPositionPacket p) {

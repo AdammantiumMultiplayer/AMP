@@ -777,6 +777,7 @@ namespace AMP.Network.Client {
                 rotation = item.transform.eulerAngles
             };
             
+            itemSync.useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile);
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);
             if(foundItem != null) { // Item already exists in the world / spawned by server
                 bool keep = true;
@@ -808,7 +809,7 @@ namespace AMP.Network.Client {
                 localProjectiles.Add(item, itemSync);
             }
 
-            new ItemSpawnPacket(itemSync).SendToServerReliable();
+            ItemSpawnPacket.Create(itemSync, projectile).SendToServerReliable();
         }
 
         internal static void EquipItemsForCreature(int id, ItemHolderType holderType) {

@@ -327,9 +327,7 @@ namespace AMP.GameInteraction {
                         ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>();
                         ItemMagicAreaProjectile areaProjectile = item.GetComponentInChildren<ItemMagicAreaProjectile>();
                         if(projectile != null || areaProjectile != null) {
-                            SpellData spellData = Catalog.GetData<SpellData>(itemNetworkData.dataId);
-                            if(spellData != null) {
-                                SpellCastProjectile spellCastProjectile = spellData as SpellCastProjectile;
+                            if(Catalog.GetData<SpellData>(itemNetworkData.dataId) is SpellCastProjectile spellCastProjectile) {
                                 if(projectile == null) projectile = areaProjectile;
 
                                 projectile.guidance = GuidanceMode.NonGuided;
@@ -339,8 +337,7 @@ namespace AMP.GameInteraction {
                                 projectile.imbueEnergyTransfered = spellCastProjectile.projectileImbueEnergyTransferred;
                                 projectile.imbueSpellCastCharge = spellCastProjectile;
 
-                                EffectData effect = spellData.GetFieldValue<EffectData>("meteorEffectData") ?? spellCastProjectile.imbueUseProjectileEffectData;
-                                projectile.Fire(Vector3.one, effect);
+                                projectile.Fire(Vector3.one, GetProjectileEffect(spellCastProjectile, itemNetworkData.useFireStaffEffect));
                             }
                         }
                     }
@@ -352,6 +349,11 @@ namespace AMP.GameInteraction {
             } else {
                 Log.Err(Defines.CLIENT, $"Couldn't spawn {itemNetworkData.dataId}. #SNHE002");
             }
+        }
+
+        private static EffectData GetProjectileEffect(SpellCastProjectile spell, bool useFireStaffEffect) {
+            if(useFireStaffEffect && spell.imbueHitProjectileEffectData != null) return spell.imbueHitProjectileEffectData;
+            return spell.GetFieldValue<EffectData>("meteorEffectData") ?? spell.imbueUseProjectileEffectData;
         }
         #endregion
     
