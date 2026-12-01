@@ -163,8 +163,13 @@ namespace AMP.Network.Server {
             // Send all player data to the new client
             foreach(ClientData other_client in netamiteServer.Clients.ToArray()) {
                 if(other_client._player == null) continue;
-                netamiteServer.SendTo(client, new PlayerDataPacket(other_client.player));
-                netamiteServer.SendTo(client, new PlayerEquipmentPacket(other_client.player));
+                var player = other_client.player;
+                lock(player) {
+                    if(!player.HasAvatar(player.avatarGeneration)) continue;
+                    netamiteServer.SendTo(client, new PlayerDataPacket(player));
+                    if(player.HasAppearance) netamiteServer.SendTo(client, new PlayerEquipmentPacket(player));
+                    netamiteServer.SendTo(client, new PlayerHealthSetPacket(player));
+                }
             }
             
             SendItemsAndCreatures(client);

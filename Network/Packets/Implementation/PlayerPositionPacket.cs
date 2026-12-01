@@ -23,6 +23,7 @@ namespace AMP.Network.Packets.Implementation {
 
         [SyncedVar]       public Vector3 position;
         [SyncedVar(true)] public float   rotationY;
+        [SyncedVar]       public int     avatarGeneration;
 
         public PlayerPositionPacket() { }
 
@@ -49,7 +50,7 @@ namespace AMP.Network.Packets.Implementation {
                   , playerPos:    pnd.position
                   , playerRot:    pnd.rotationY
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -64,29 +65,28 @@ namespace AMP.Network.Packets.Implementation {
                 #endif
             }
 
-            if(ModManager.clientSync.syncData.players.ContainsKey(playerId)) {
-                PlayerNetworkData pnd = ModManager.clientSync.syncData.players[playerId];
+            var sync = ModManager.clientSync;
+            sync?.QueueAvatarUpdate(playerId, avatarGeneration, pnd => {
                 pnd.Apply(this);
-
-                Dispatcher.Enqueue(() => {
-                    ModManager.clientSync.MovePlayer(pnd);
-                });
-            }
+                sync.MovePlayer(pnd);
+            });
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(client.player == null) return true;
-
-            client.player.Apply(this);
-            client.player.clientId = client.ClientId;
+            var player = client.player;
+            lock(player) {
+                if(!player.HasAvatar(avatarGeneration)) return true;
+                player.Apply(this);
+                playerId = client.ClientId;
 
             #if DEBUG_SELF
             // Just for debug to see yourself
-            server.SendToAll(new PlayerPositionPacket(client.player));//, client.ClientId);
+                server.SendToAll(this);
             #else
-            server.SendToAllExcept(new PlayerPositionPacket(client.player), client.ClientId);
+                server.SendToAllExcept(this, client.ClientId);
             #endif
+            }
             return true;
         }
     }

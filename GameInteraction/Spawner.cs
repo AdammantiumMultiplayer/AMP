@@ -18,7 +18,7 @@ namespace AMP.GameInteraction {
         internal static void TrySpawnPlayer(PlayerNetworkData pnd) {
             if(!ModManager.clientInstance.allowTransmission) return;
             if(LevelInfo.IsLoading()) return;
-            if(pnd.creature != null || pnd.isSpawning) return;
+            if(pnd.creature != null || pnd.isSpawning || !pnd.HasAppearance) return;
 
             CreatureData creatureData = Catalog.GetData<CreatureData>(pnd.creatureId);
             if(creatureData == null) { // If the client doesnt have the creature, just spawn a HumanMale or HumanFemale (happens when mod is not installed)
@@ -145,9 +145,7 @@ namespace AMP.GameInteraction {
                 ragdollPart.DisableCharJointLimit();
             }
 
-            if(pnd.equipment != null && pnd.equipment.Length > 0) {
-                CreatureEquipment.Apply(pnd);
-            }
+            CreatureEquipment.Apply(pnd);
 
             creature.SetHeight(pnd.height);
             creature.SetSelfCollision(false);

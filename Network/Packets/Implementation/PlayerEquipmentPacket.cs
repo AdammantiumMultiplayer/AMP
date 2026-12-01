@@ -15,6 +15,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar] public Color[]  colors;
         [SyncedVar] public string[] equipment;
         [SyncedVar] public string ethnicGroup;
+        [SyncedVar] public int avatarGeneration;
 
         public PlayerEquipmentPacket() { }
 
@@ -22,7 +23,7 @@ namespace AMP.Network.Packets.Implementation {
             this.clientId  = clientId;
             this.colors    = colors;
             this.equipment = equipment;
-            this.ethnicGroup = ethnicGroup;
+            this.ethnicGroup = ethnicGroup ?? "";
         }
 
         public PlayerEquipmentPacket(PlayerNetworkData pnd)
@@ -31,7 +32,7 @@ namespace AMP.Network.Packets.Implementation {
                   , equipment: pnd.equipment
                   , ethnicGroup: pnd.ethnicGroup
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -39,32 +40,30 @@ namespace AMP.Network.Packets.Implementation {
             if(clientId == client.ClientId) return true;
             #endif
 
-            PlayerNetworkData pnd = ModManager.clientSync.syncData.players.GetOrAdd(clientId, new PlayerNetworkData());
-            pnd.Apply(this);
-
-            if(pnd.isSpawning) return true;
-            if(pnd.clientId <= 0) return true; // No player data received yet
-            
-            
-            Dispatcher.Enqueue(() => {
+            ModManager.clientSync?.QueueAvatarUpdate(clientId, avatarGeneration, pnd => {
+                if(!pnd.Apply(this) || pnd.isSpawning) return;
                 if(pnd.creature == null) {
                     Spawner.TrySpawnPlayer(pnd);
+                } else {
+                    CreatureEquipment.Apply(pnd);
                 }
-                CreatureEquipment.Apply(pnd);
             });
             
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            client.player.Apply(this);
+            var player = client.player;
+            lock(player) {
+                if(!player.HasAvatar(avatarGeneration) || !player.Apply(this)) return true;
 
             #if DEBUG_SELF
             // Just for debug to see yourself
-            server.SendToAll(new PlayerEquipmentPacket(client.player));
+                server.SendToAll(new PlayerEquipmentPacket(player));
             #else
-            server.SendToAllExcept(new PlayerEquipmentPacket(client.player), client.ClientId);
+                server.SendToAllExcept(new PlayerEquipmentPacket(player), client.ClientId);
             #endif
+            }
             return true;
         }
     }

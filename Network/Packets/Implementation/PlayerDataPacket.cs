@@ -21,6 +21,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar]       public Vector3 playerPos;
         [SyncedVar(true)] public float   playerRotY;
         [SyncedVar]       public string  uniqueId;
+        [SyncedVar]       public int     avatarGeneration;
 
         public PlayerDataPacket() { }
 
@@ -43,7 +44,7 @@ namespace AMP.Network.Packets.Implementation {
                   , playerRotY: pnd.rotationY
                   , uniqueId:   ""
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
         
         public PlayerDataPacket(PlayerNetworkData pnd, string uniqueId)
@@ -55,7 +56,7 @@ namespace AMP.Network.Packets.Implementation {
                   , playerRotY: pnd.rotationY
                   , uniqueId: uniqueId
                   ) {
-
+            avatarGeneration = pnd.avatarGeneration;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -68,16 +69,12 @@ namespace AMP.Network.Packets.Implementation {
                 #endif
             }
 
-            PlayerNetworkData pnd = ModManager.clientSync.syncData.players.GetOrAdd(clientId, new PlayerNetworkData());
-            pnd.Apply(this);
-            
-            /*
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
             Dispatcher.Enqueue(() => {
-                Spawner.TrySpawnPlayer(pnd);
-            });
-            */
-
-            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != sync) return;
+                PlayerNetworkData pnd = sync.syncData.players.GetOrAdd(clientId, _ => new PlayerNetworkData());
+                if(!pnd.Apply(this, remote: true)) return;
                 DiscordIntegration.Instance.UpdateActivity(); // The Discord SDK isn't thread safe, its callbacks run on the main thread
                 UI.IngameModUI.currentUI?.RefreshPage();
             });
@@ -87,21 +84,21 @@ namespace AMP.Network.Packets.Implementation {
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
             name = Regex.Replace(client.ClientName, @"[^\u0000-\u007F]+", string.Empty);
-            client.player.Apply(this);
+            clientId = client.ClientId;
+            var player = client.player;
+            lock(player) {
+                if(!player.Apply(this)) return true;
+                if(client.IsBanned()) {
+                    client.Kick("You are banned from this server.");
+                    return true;
+                }
 
-            client.player.clientId = client.ClientId;
-            
-            if(client.IsBanned()) {
-                client.Kick("You are banned from this server.");
-                return true;
+                #if DEBUG_SELF
+                server.SendToAll(new PlayerDataPacket(player));
+                #else
+                server.SendToAllExcept(new PlayerDataPacket(player), client.ClientId);
+                #endif
             }
-
-            #if DEBUG_SELF
-            // Just for debug to see yourself
-            server.SendToAll(new PlayerDataPacket(client.player));
-            #else
-            server.SendToAllExcept(new PlayerDataPacket(client.player), client.ClientId);
-            #endif
             return true;
         }
     }

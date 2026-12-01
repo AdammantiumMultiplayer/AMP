@@ -45,14 +45,13 @@ namespace AMP.Network.Client {
             creature.OnHealEvent   += Creature_OnHealEvent;
             creature.OnDamageEvent += Creature_OnDamageEvent;
             creature.OnKillEvent   += Creature_OnKillEvent;
+            creature.OnResurrectEvent += Creature_OnResurrectEvent;
 
             //Player.currentCreature.handLeft.caster.magicSource.GetComponentInChildren<Trigger>().callBack += (other, enter) => { Log.Warn(Player.currentCreature.handLeft.caster.spellInstance); };
             //Player.currentCreature.handRight.caster.magicSource.GetComponentInChildren<Trigger>().callBack += (other, enter) => { Log.Warn(Player.currentCreature.handRight.caster.spellInstance); };
             //Player.currentCreature.handLeft.caster.spellInstance
 
             RegisterGrabEvents();
-
-            SendHealthPacket();
 
             registeredEvents = true;
         }
@@ -74,6 +73,7 @@ namespace AMP.Network.Client {
             creature.OnHealEvent   -= Creature_OnHealEvent;
             creature.OnDamageEvent -= Creature_OnDamageEvent;
             creature.OnKillEvent   -= Creature_OnKillEvent;
+            creature.OnResurrectEvent -= Creature_OnResurrectEvent;
 
             UnregisterGrabEvents();
 
@@ -83,11 +83,12 @@ namespace AMP.Network.Client {
 
         #region Wearable Events
         private void W_OnItemEquippedEvent(Item item) {
-            if(ModManager.clientInstance == null) return;
-            if(ModManager.clientSync == null) return;
+            var player = ModManager.clientSync?.syncData.myPlayerData;
+            if(creature == null || creature != Player.currentCreature || player?.creature != creature ||
+               ModManager.clientInstance?.netclient == null) return;
 
-            CreatureEquipment.Read(ModManager.clientSync.syncData.myPlayerData);
-            new PlayerEquipmentPacket(ModManager.clientSync.syncData.myPlayerData).SendToServerReliable();
+            CreatureEquipment.Read(player);
+            new PlayerEquipmentPacket(player).SendToServerReliable();
         }
         #endregion
 
@@ -97,9 +98,11 @@ namespace AMP.Network.Client {
         }
 
         private void Creature_OnDamageEvent(CollisionInstance collisionInstance, EventTime eventTime) {
+            var player = ModManager.clientSync?.syncData.myPlayerData;
+            if(creature == null || creature != Player.currentCreature || player?.creature != creature) return;
             // A spell of another player we only run for the visuals, the caster reports the hit and we get the damage from it
             if(collisionInstance.IsDoneByRemotePlayerSpell() && !creature.isKilled) {
-                float lastHealth = ModManager.clientSync.syncData.myPlayerData.health; // Health ratio we sent last
+                float lastHealth = player.health; // Health ratio we sent last
                 if(lastHealth > 0) creature.currentHealth = lastHealth * creature.maxHealth;
                 return;
             }
@@ -111,18 +114,25 @@ namespace AMP.Network.Client {
             if(eventTime == EventTime.OnStart) return;
             SendHealthPacket();
         }
+
+        private void Creature_OnResurrectEvent(float health, Creature resurrector, EventTime eventTime) {
+            var player = ModManager.clientSync?.syncData.myPlayerData;
+            if(eventTime == EventTime.OnEnd && creature != null && player?.creature == creature) player.creature = null;
+        }
         #endregion
 
         internal void SendHealthPacket() {
-            if(creature == null) return;
+            var player = ModManager.clientSync?.syncData.myPlayerData;
+            if(creature == null || creature != Player.currentCreature || player?.creature != creature ||
+               ModManager.clientInstance?.netclient == null) return;
 
             if(creature.isKilled) {
-                ModManager.clientSync.syncData.myPlayerData.health = 0;
+                player.health = 0;
             } else {
-                ModManager.clientSync.syncData.myPlayerData.health = creature.currentHealth / creature.maxHealth;
+                player.health = creature.currentHealth / creature.maxHealth;
             }
             
-            new PlayerHealthSetPacket(ModManager.clientSync.syncData.myPlayerData).SendToServer();
+            new PlayerHealthSetPacket(player).SendToServerReliable();
         }
 
     }
