@@ -24,7 +24,10 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal void Init(ItemNetworkData itemNetworkData) {
             CaptureKinematicState(); // Before SetOwnership below, UpdateItem makes items of others kinematic
-            if(this.itemNetworkData != itemNetworkData) registeredEvents = false;
+            if(this.itemNetworkData != itemNetworkData) {
+                UnregisterActivation();
+                registeredEvents = false;
+            }
             this.itemNetworkData = itemNetworkData;
             
             targetPos = itemNetworkData.position;
@@ -209,6 +212,7 @@ namespace AMP.Network.Client.NetworkComponents {
 
 			itemNetworkData.clientsideItem.OnDespawnEvent += Item_OnDespawnEvent;
 			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent += Item_OnTelekinesisGrabEvent;
+			RegisterActivation();
 
 			for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
 				Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
@@ -271,6 +275,7 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
 		internal void UnregisterEvents() {
+			UnregisterActivation();
 			if(!registeredEvents) return;
 
 			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
