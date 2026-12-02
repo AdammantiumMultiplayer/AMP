@@ -36,6 +36,7 @@ namespace AMP.GameInteraction {
         #region State
         // Set by the server, this client sends its progress to everyone else
         private static bool isSource = false;
+        internal static bool IsSource => isSource;
 
         // Session (only on the receiving side)
         private static PlayerSaveData session = null;

@@ -26,6 +26,7 @@ namespace AMP.Network.Client.NetworkComponents {
             CaptureKinematicState(); // Before SetOwnership below, UpdateItem makes items of others kinematic
             if(this.itemNetworkData != itemNetworkData) {
                 UnregisterActivation();
+                UnregisterMadluItem();
                 registeredEvents = false;
             }
             this.itemNetworkData = itemNetworkData;
@@ -77,6 +78,7 @@ namespace AMP.Network.Client.NetworkComponents {
         
         internal int lastTime = 0;
         public override void ManagedUpdate() {
+            UpdateMadluItem();
             UpdateHeldStab();
             UpdateActivation();
             try {
@@ -213,13 +215,14 @@ namespace AMP.Network.Client.NetworkComponents {
 			itemNetworkData.clientsideItem.OnDespawnEvent += Item_OnDespawnEvent;
 			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent += Item_OnTelekinesisGrabEvent;
 			RegisterActivation();
+			RegisterMadluItem();
 
 			for(int i = 0; i < itemNetworkData.clientsideItem.imbues.Count; i++) {
 				Imbue imbue = itemNetworkData.clientsideItem.imbues[i];
 				int index = i;
 
 				imbue.OnImbueEnergyFilled += (imb, spellData, amount, change, eventTime) => {
-					if(itemNetworkData.networkedId <= 0) return;
+					if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
 					if(lastImbueUpdate > Time.time - 0.25) return;
 
 					if(spellData != null && eventTime == EventTime.OnStart) {
@@ -228,7 +231,7 @@ namespace AMP.Network.Client.NetworkComponents {
 					}
 				};
 				imbue.OnImbueEnergyDrained += (imb, spellData, amount, change, eventTime) => {
-					if(itemNetworkData.networkedId <= 0) return;
+					if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
 					if(lastImbueUpdate > Time.time - 0.25) return;
 
 					if(spellData != null && eventTime == EventTime.OnStart) {
@@ -237,7 +240,7 @@ namespace AMP.Network.Client.NetworkComponents {
 					}
 				};
 				imbue.OnImbueSpellChange += (imb, spellData, amount, change, eventTime) => {
-					if(itemNetworkData.networkedId <= 0) return;
+					if(itemNetworkData.networkedId <= 0 || itemNetworkData.isApplyingImbue) return;
 					if(lastImbueUpdate > Time.time - 0.25) return;
 
 					if(spellData != null && eventTime == EventTime.OnEnd) {
@@ -276,6 +279,7 @@ namespace AMP.Network.Client.NetworkComponents {
 
 		internal void UnregisterEvents() {
 			UnregisterActivation();
+			UnregisterMadluItem();
 			if(!registeredEvents) return;
 
 			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;

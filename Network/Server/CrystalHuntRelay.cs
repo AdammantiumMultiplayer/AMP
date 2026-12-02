@@ -23,6 +23,10 @@ namespace AMP.Network.Server {
 
         private int sourceId = int.MinValue;
 
+        internal bool IsSource(int clientId) {
+            lock(lockObj) return sourceId == clientId;
+        }
+
         private class Transfer {
             public int transferId;
             public CrystalHuntSyncPacket[] parts;

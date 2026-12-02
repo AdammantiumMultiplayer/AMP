@@ -169,6 +169,12 @@ namespace AMP.Network.Server {
                     netamiteServer.SendTo(client, new PlayerDataPacket(player));
                     if(player.HasAppearance) netamiteServer.SendTo(client, new PlayerEquipmentPacket(player));
                     netamiteServer.SendTo(client, new PlayerHealthSetPacket(player));
+                    if(player.madluFocusLeft != MadluFocusPacket.FocusKind.None)
+                        netamiteServer.SendTo(client, new MadluFocusPacket { playerId = player.clientId, avatarGeneration = player.avatarGeneration,
+                            side = ThunderRoad.Side.Left, focus = player.madluFocusLeft });
+                    if(player.madluFocusRight != MadluFocusPacket.FocusKind.None)
+                        netamiteServer.SendTo(client, new MadluFocusPacket { playerId = player.clientId, avatarGeneration = player.avatarGeneration,
+                            side = ThunderRoad.Side.Right, focus = player.madluFocusRight });
                 }
             }
             
@@ -234,6 +240,7 @@ namespace AMP.Network.Server {
                 lock(entry.Value) {
                     if(entry.Value.heldStab != null) netamiteServer.SendTo(client, entry.Value.heldStab);
                     if(entry.Value.penetration != null) netamiteServer.SendTo(client, entry.Value.penetration);
+                    if(entry.Value.madluState != null) netamiteServer.SendTo(client, entry.Value.madluState);
                 }
             }
 

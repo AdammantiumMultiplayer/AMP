@@ -28,6 +28,7 @@
         FIRE_STAFF_PROJECTILE_SPAWN  =  32,
         ITEM_ACTIVATION             =  33,
         ITEM_SHOP_STATE             =  34,
+        MADLU_ITEM_STATE            =  35,
 
         PREPARE_LEVEL_CHANGE        =  40,
         DO_LEVEL_CHANGE,
@@ -55,11 +56,13 @@
         ENTITY_SPAWN                =  70,
         ENTITY_STATE,
         ENTITY_POSITION,
+        MADLU_LIGHTNING,
 
 
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        MADLU_FOCUS,
 
         MOD_LIST                    = 110,
         

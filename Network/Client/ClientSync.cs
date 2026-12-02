@@ -27,6 +27,7 @@ using Item = ThunderRoad.Item;
 namespace AMP.Network.Client {
     internal class ClientSync : MonoBehaviour {
         internal SyncData syncData = new SyncData();
+        internal readonly MadluLightningSync madluLightning = MadluContent.Available ? new MadluLightningSync() : null;
         private readonly ConditionalWeakTable<Item, ItemNetworkData> localProjectiles = new ConditionalWeakTable<Item, ItemNetworkData>();
 
         private CancellationTokenSource threadCancel = new CancellationTokenSource();
@@ -65,6 +66,7 @@ namespace AMP.Network.Client {
         float time = 0f;
         void Update() {
             if(ModManager.clientInstance.netclient.ClientId <= 0) return;
+            madluLightning?.Update();
 
 
             // Unscaled, so slow motion doesn't stretch the timer
@@ -283,6 +285,7 @@ namespace AMP.Network.Client {
 
         internal void Stop() {
             stopped = true;
+            madluLightning?.Stop();
             
             threadCancel.Cancel();
             StopAllCoroutines();
@@ -490,6 +493,7 @@ namespace AMP.Network.Client {
                    !player.HasAvatar(generation) || LevelInfo.IsLoading()) return;
 
                 SendMyRagdollPosition(force);
+                if(MadluContent.Available) localPlayer?.SyncMadluFocus();
                 CheckHandPoses();
                 SendMyHandPose(Player.currentCreature.handLeft, Side.Left, force);
                 SendMyHandPose(Player.currentCreature.handRight, Side.Right, force);
@@ -570,6 +574,7 @@ namespace AMP.Network.Client {
                 if(!networkItem.IsSending()) continue;
 
                 networkItem.SendHeldStab();
+                networkItem.SendMadluItemState();
                 if(networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind)) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
@@ -777,6 +782,7 @@ namespace AMP.Network.Client {
         internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
             if(item == null) return;
             if(item.data == null) return;
+            if(NetworkItem.IsMadluGrappler(item)) return;
             ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;

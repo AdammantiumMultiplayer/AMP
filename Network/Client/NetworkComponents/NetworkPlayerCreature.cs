@@ -173,6 +173,9 @@ namespace AMP.Network.Client.NetworkComponents {
         #region Spell effects
         private readonly HashSet<SpellCaster> casterErrorLogged = new HashSet<SpellCaster>();
 
+        private readonly MadluFocusVisual focusLeft = MadluContent.Available ? new MadluFocusVisual() : null;
+        private readonly MadluFocusVisual focusRight = MadluContent.Available ? new MadluFocusVisual() : null;
+
         /// <summary>
         /// The mana loop of remote players is disabled (see UpdateCreature), it would also do the gameplay part of the spells and throws for them.
         /// But it's also what updates the spells visuals (charge effect intensity, finger effects, ready effect, orb position), so without it
@@ -181,6 +184,8 @@ namespace AMP.Network.Client.NetworkComponents {
         private void UpdateRemoteSpellCasters() {
             if(creature.mana == null) return;
 
+            focusLeft?.Update(creature.mana.casterLeft, playerNetworkData.madluFocusLeft);
+            focusRight?.Update(creature.mana.casterRight, playerNetworkData.madluFocusRight);
             // Run the update loops manually so the effects get applied correclty
             UpdateRemoteSpellCaster(creature.mana.casterLeft);
             UpdateRemoteSpellCaster(creature.mana.casterRight);
@@ -415,6 +420,8 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
         internal new void UnregisterEvents() {
+            focusLeft?.Clear();
+            focusRight?.Clear();
             if(!registeredEvents) return;
 
             creature.OnDamageEvent -= Creature_OnDamageEvent;

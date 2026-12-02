@@ -45,7 +45,8 @@ namespace AMP.Network.Client.NetworkComponents {
                hand == null || hand.creature == null || hand.creature != Player.currentCreature) return;
 
             bool replay = item.data?.owner != null ||
-                (action == Interactable.Action.AlternateUseStart && item.GetComponent<BladeExtender>() != null);
+                (action == Interactable.Action.AlternateUseStart && item.data?.id != "MadluClaws" &&
+                 item.GetComponent<BladeExtender>() != null);
             SendActivation(hand, handle, action, replay);
         }
 

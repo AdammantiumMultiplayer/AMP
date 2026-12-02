@@ -359,6 +359,12 @@
     <Compile Include="Resources\AMPResources.Tag.cs">
       <DependentUpon>AMPResources.cs</DependentUpon>
     </Compile>
+    <Compile Include="Network\Client\NetworkComponents\NetworkItem.Madlu.cs" />
+    <Compile Include="Network\Packets\Implementation\MadluItemStatePacket.cs" />
+    <Compile Include="Network\Packets\Implementation\MadluFocusPacket.cs" />
+    <Compile Include="GameInteraction\MadluFocusVisual.cs" />
+    <Compile Include="GameInteraction\MadluLightningSync.cs" />
+    <Compile Include="Network\Packets\Implementation\MadluLightningPacket.cs" />
     <Compile Include="Datatypes\PermissionLevel.cs" />
     <Compile Include="Debug\LogUploader.cs" />
     <Compile Include="Network\Packets\Implementation\ModerationVoteKickPacket.cs" />
