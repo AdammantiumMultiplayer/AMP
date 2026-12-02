@@ -1,4 +1,5 @@
 ﻿using AMP.Data;
+using AMP.Datatypes;
 using AMP.Events;
 using AMP.Logging;
 using AMP.Network.Data;
@@ -304,9 +305,9 @@ namespace AMP.Network.Server {
             netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner));
             netamiteServer.SendToAllExcept(new CreatureOwnerPacket(creatureNetworkData.networkedId, false, staticOwner), newOwner.ClientId);
 
-            List<ItemNetworkData> holdingItems = items.Values.Where(ind => ind.holdingStates != null && ind.holdingStates.Where(state => state.holderNetworkId == creatureNetworkData.networkedId).Count() > 0).ToList();
+            List<ItemNetworkData> holdingItems = items.Values.Where(item => item.holdingStates?.Any(state =>
+                state?.holderType == ItemHolderType.CREATURE && state.holderNetworkId == creatureNetworkData.networkedId) == true).ToList();
             foreach(ItemNetworkData item in holdingItems) {
-                //if(item.holderType == ItemHolderType.PLAYER) continue; // Don't transfer items that are held by a player // TODO: Check if needed
                 UpdateItemOwner(item, newOwner);
             }
 
