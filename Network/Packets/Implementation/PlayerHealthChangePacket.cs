@@ -42,7 +42,7 @@ namespace AMP.Network.Packets.Implementation {
                     if(change > 0) {
                         creature.Heal(change);
                     } else {
-                        Log.Debug(Defines.AMP, $"Received {change} damage.");
+                        float previousHealth = creature.currentHealth;
                         if(Player.invincibility) {
                             creature.currentHealth -= Math.Abs(change);
 
@@ -57,6 +57,7 @@ namespace AMP.Network.Packets.Implementation {
                             creature.Damage(Math.Abs(change));
                         }
 
+                        Log.Debug(Defines.AMP, $"Received {change} damage. Health {previousHealth} -> {creature.currentHealth}.");
                         creature.AddForce(pushbackForce, ForceMode.Impulse);
                     }
                 });

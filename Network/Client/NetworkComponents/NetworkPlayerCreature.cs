@@ -446,7 +446,12 @@ namespace AMP.Network.Client.NetworkComponents {
 
         private void Creature_OnDamageEvent(CollisionInstance collisionInstance, EventTime eventTime) {
             if(eventTime == EventTime.OnStart) return;
-            if(collisionInstance.IsDoneByRemotePlayerSpell()) { creature.currentHealth = creature.maxHealth; return; } // The caster of the spell reports the hit
+            float damage = creature.currentHealth - creature.maxHealth;
+            if(damage >= 0) return;
+
+            // Reset replica health even when this hit won't be sent.
+            creature.currentHealth = creature.maxHealth;
+            if(collisionInstance.IsDoneByRemotePlayerSpell()) return; // The caster reports the hit
             //if(!collisionInstance.IsDoneByPlayer()) return; // Damage is not caused by the local player, so no need to mess with the other clients health
             if (collisionInstance.IsDoneByCreature(creature)) { Log.Warn(Defines.AMP, "SelfDamage"); return; } // If the damage is done by the creature itself, ignore it
             if(!collisionInstance.IsDoneByPlayer() && !collisionInstance.IsDoneByAnyCreature() && !collisionInstance.IsDoneByAnyProjectile()) { Log.Warn(Defines.AMP, "NonPlayerDamage"); return; }; // Only if the damage is done by a creature and not some random debris, should stop people from random death
@@ -457,10 +462,6 @@ namespace AMP.Network.Client.NetworkComponents {
                 if(!item.IsHeld() && !item.isMoving && !item.isFlying) { Log.Warn(Defines.AMP, "NonActiveItemDamage"); return; }; // Maybe that prevents unwanted damage?
             }
             
-            float damage = creature.currentHealth - creature.maxHealth; // Should be negative
-            if(damage >= 0) return;
-            creature.currentHealth = creature.maxHealth;
-
             new PlayerHealthChangePacket(playerNetworkData.clientId, damage, collisionInstance.impactVelocity, collisionInstance.IsDoneByPlayer()) {
                 targetAvatarGeneration = avatarGeneration
             }.SendToServerReliable();
