@@ -174,7 +174,8 @@ namespace AMP.Extension {
                 if (part == rootPart) continue;
                 if (i >= positions.Length) break;
 
-                Transform source = (readMeshBones && part.meshBone != null) ? part.meshBone : part.transform;
+                // After a slice the original mesh bone stays with the body.
+                Transform source = (readMeshBones && !part.isSliced && part.meshBone != null) ? part.meshBone : part.transform;
 
                 Vector3 position;
                 Quaternion rotation;
