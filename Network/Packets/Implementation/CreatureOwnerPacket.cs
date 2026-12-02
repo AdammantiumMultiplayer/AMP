@@ -32,8 +32,11 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(creatureId > 0 && ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                ModManager.serverInstance.UpdateCreatureOwner(ModManager.serverInstance.creatures[creatureId], client, staticOwner);
+            var ampServer = ModManager.serverInstance;
+            if(creatureId > 0 && ampServer.creatures.TryGetValue(creatureId, out var creature)) {
+                lock(creature) {
+                    if(ampServer.creatures.ContainsKey(creatureId)) ampServer.UpdateCreatureOwner(creature, client, staticOwner);
+                }
             }
             
             return true;

@@ -341,20 +341,20 @@ namespace AMP.Network.Client.NetworkComponents {
         #region Creature Events
         private void Creature_OnDespawnEvent(EventTime eventTime) {
             if(eventTime == EventTime.OnEnd) return;
-            //if(!ModManager.clientInstance.allowTransmission) return; // Always send it, or they might get stuck in T Pose
-            if(creatureNetworkData.networkedId <= 0) return;
-            
-            //if(IsSending()) {
-                Log.Debug(Defines.CLIENT, $"Event: Creature {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId}) is despawned.");
-                
-                new CreatureDepawnPacket(creatureNetworkData).SendToServerReliable();
-                
-                ModManager.clientSync.syncData.creatures.TryRemove(creatureNetworkData.networkedId, out _);
-                
-                creatureNetworkData.networkedId = 0;
-                
-                Destroy(this);
-            //}
+            int creatureId = creatureNetworkData.networkedId;
+            if(creatureId <= 0 || creatureNetworkData.creature != creature) return;
+
+            creatureNetworkData.DetachReplica();
+            Destroy(this);
+
+            // Keep the record until the server confirms the despawn.
+            var sync = ModManager.clientSync;
+            if(!IsSending() || sync == null ||
+                !sync.syncData.creatures.TryGetValue(creatureId, out var tracked) || tracked != creatureNetworkData) return;
+
+            creatureNetworkData.awaitingDespawn = true;
+            Log.Debug(Defines.CLIENT, $"Event: Creature {creatureNetworkData.creatureType} ({creatureId}) is despawned.");
+            new CreatureDepawnPacket(creatureId).SendToServerReliable();
         }
         
         private void Creature_OnKillEvent(CollisionInstance collisionInstance, EventTime eventTime) {

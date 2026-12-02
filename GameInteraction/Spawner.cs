@@ -166,7 +166,12 @@ namespace AMP.GameInteraction {
             if(LevelInfo.IsLoading()) return;
             if(creatureSync.creature != null) return;
             if(creatureSync.isSpawning) return;
+            if(creatureSync.awaitingDespawn) return;
             if(!LevelInfo.IsInActiveArea(creatureSync.position)) return;
+
+            var sync = ModManager.clientSync;
+            int networkId = creatureSync.networkedId;
+            if(!sync.syncData.creatures.TryGetValue(networkId, out var tracked) || tracked != creatureSync) return;
 
             creatureSync.isSpawning = true;
             CreatureData creatureData = Catalog.GetData<CreatureData>(creatureSync.creatureType);
@@ -183,7 +188,13 @@ namespace AMP.GameInteraction {
 
                 creatureData.containerID = "Empty";
 
-                ModManager.clientSync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, callback: (creature) => {
+                sync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, callback: (creature) => {
+                    if(ModManager.clientSync != sync ||
+                        !sync.syncData.creatures.TryGetValue(networkId, out var active) || active != creatureSync) {
+                        creature?.Despawn();
+                        return;
+                    }
+
                     creature.LoadCoroutine(creatureData);
 
                 //ModManager.clientSync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, pooled: false, result: (creature) => { // Not used anymore as this will call the on spawn event

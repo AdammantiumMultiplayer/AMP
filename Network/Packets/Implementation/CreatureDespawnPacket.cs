@@ -28,39 +28,36 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            CreatureNetworkData cnd = null;
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                cnd = ModManager.clientSync.syncData.creatures[creatureId];
-            } else if(ModManager.clientSync.syncData.creatures.ContainsKey(-creatureId)) {
-                cnd = ModManager.clientSync.syncData.creatures[-creatureId];
-            }
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
 
-            if(cnd != null) {
-                if(cnd.creature != null) {
-                    Dispatcher.Enqueue(() => {
-                        if(cnd.creature != null) {
-                            cnd.creature.Despawn();
-                        }
-                        ClientSync.PrintAreaStuff("Creature 1");
-                    });
-                }
-                ModManager.clientSync.syncData.creatures.TryRemove(creatureId, out _);
-            }
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != sync || !sync.syncData.creatures.TryRemove(creatureId, out var cnd)) return;
+                cnd.DespawnLocally();
+                ClientSync.PrintAreaStuff("Creature 1");
+            });
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                CreatureNetworkData cnd = ModManager.serverInstance.creatures[creatureId];
+            var ampServer = ModManager.serverInstance;
+            if(!ampServer.creatures.TryGetValue(creatureId, out var cnd)) return true;
 
-                Log.Debug(Defines.SERVER, $"{client.ClientName} has despawned creature {cnd.creatureType} ({cnd.networkedId})");
-                server.SendToAllExcept(this, client.ClientId);
-
-                ModManager.serverInstance.creatures.TryRemove(creatureId, out _);
-                ModManager.serverInstance.creature_owner.TryRemove(creatureId, out _);
-
-                ServerEvents.InvokeOnCreatureDespawned(cnd, client);
+            lock(cnd) {
+                if(client != ClientData.SERVER) {
+                    if(!ampServer.creature_owner.TryGetValue(creatureId, out int owner)) return true;
+                    if(owner != client.ClientId) {
+                        server.SendTo(client, new CreatureOwnerPacket(creatureId, false, cnd.staticOwner));
+                        return true;
+                    }
+                }
+                if(!ampServer.creatures.TryRemove(creatureId, out _)) return true;
+                ampServer.creature_owner.TryRemove(creatureId, out _);
             }
+
+            Log.Debug(Defines.SERVER, $"{client.ClientName} has despawned creature {cnd.creatureType} ({cnd.networkedId})");
+            server.SendToAll(this);
+            ServerEvents.InvokeOnCreatureDespawned(cnd, client);
             return true;
         }
     }
