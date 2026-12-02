@@ -27,7 +27,8 @@ namespace AMP.Network.Data.Sync {
         
         internal bool loaded = false;
         
-        internal bool isSpawning = false;
+        internal ReplicaSpawn spawn;
+        internal bool isSpawning => spawn.InProgress;
         internal volatile bool awaitingDespawn;
         public int clientsideId = 0;
         public bool staticOwner = false;
