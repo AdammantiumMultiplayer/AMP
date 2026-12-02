@@ -395,7 +395,8 @@ namespace AMP.Network.Client {
         /// </summary>
         internal IEnumerator TryRespawningCreatures() {
             List<CreatureNetworkData> unspawned_creatures = syncData.creatures.Values.Where(cnd => !cnd.isSpawning
-                                                                                                && cnd.clientsideId <= 0
+                                                                                                && cnd.networkedId > 0
+                                                                                                && !cnd.awaitingDespawn
                                                                                                 && (cnd.creature == null/* || !cnd.creature.enabled*/)
                                                                                            ).ToList();
             

@@ -364,9 +364,12 @@ namespace AMP.Network.Server {
 
                         if(entries.Length > 0) {
                             foreach(KeyValuePair<int, int> entry in entries) {
-                                if(creatures.ContainsKey(entry.Key)) {
-                                    creature_owner[entry.Key] = migrateUser.ClientId;
-                                    netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
+                                if(creatures.TryGetValue(entry.Key, out var creature)) {
+                                    lock(creature) {
+                                        if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
+                                        creature_owner[entry.Key] = migrateUser.ClientId;
+                                        netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
+                                    }
                                 }
                             }
                             Log.Info(Defines.SERVER, $"Migrated creatures from { client.ClientName } to { migrateUser.ClientName }.");

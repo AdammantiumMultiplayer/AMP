@@ -28,6 +28,7 @@ namespace AMP.Network.Data.Sync {
         internal bool loaded = false;
         
         internal bool isSpawning = false;
+        internal volatile bool awaitingDespawn;
         public int clientsideId = 0;
         public bool staticOwner = false;
 
@@ -168,6 +169,11 @@ namespace AMP.Network.Data.Sync {
         }
         #endregion
 
+        internal void DetachReplica() {
+            creature = null;
+            _networkCreature = null;
+        }
+
         public void DespawnLocally() {
             networkCreature?.UnregisterEvents();
             Despawn();
@@ -206,6 +212,7 @@ namespace AMP.Network.Data.Sync {
                 if(clientsideId <= 0) clientsideId = ModManager.clientSync.syncData.currentClientCreatureId++;
             } else {
                 clientsideId = 0;
+                awaitingDespawn = false;
             }
             this.staticOwner = staticOwner;
 
