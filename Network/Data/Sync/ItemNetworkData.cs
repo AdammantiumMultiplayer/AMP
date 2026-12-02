@@ -70,6 +70,7 @@ namespace AMP.Network.Data.Sync {
         internal bool isSpawning = false;
 
         internal long lastPositionTimestamp = 0;
+        internal bool awaitingPositionOwnership;
         internal bool useFireStaffEffect;
         #endregion
 
@@ -88,8 +89,8 @@ namespace AMP.Network.Data.Sync {
             forSale      = p.forSale;
         }
 
-        internal void Apply(ItemPositionPacket p) {
-            if(p.timestamp < lastPositionTimestamp) return;
+        internal bool Apply(ItemPositionPacket p) {
+            if(p.timestamp < lastPositionTimestamp) return false;
 
             lastPositionTimestamp = p.timestamp;
 
@@ -97,6 +98,7 @@ namespace AMP.Network.Data.Sync {
             rotation        = p.rotation;
             velocity        = p.velocity;
             angularVelocity = p.angularVelocity;
+            return true;
         }
 
         internal void Apply(ItemSnapPacket p) {
@@ -188,7 +190,8 @@ namespace AMP.Network.Data.Sync {
             RecalculateDataTimestamp();
         }
 
-        internal void SetOwnership(bool owner) {
+        internal void SetOwnership(bool owner, bool awaitingConfirmation = false) {
+            awaitingPositionOwnership = awaitingConfirmation;
             if(owner) {
                 if(clientsideId <= 0) clientsideId = ModManager.clientSync.syncData.currentClientItemId++;
             } else {

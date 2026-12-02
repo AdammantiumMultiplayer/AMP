@@ -40,9 +40,7 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.items.ContainsKey(itemId)) {
-                ItemNetworkData itemNetworkData = ModManager.clientSync.syncData.items[itemId];
-
+            if(ModManager.clientSync.syncData.items.TryGetValue(itemId, out ItemNetworkData itemNetworkData)) {
                 float compensationFactor = NetworkData.GetCompensationFactor(timestamp);
 
                 if(ModManager.safeFile.modSettings.ShouldPredict(compensationFactor)) {
@@ -56,19 +54,17 @@ namespace AMP.Network.Packets.Implementation {
                     rotation = estimatedRotation;
                 }
 
-                itemNetworkData.Apply(this);
-
-                itemNetworkData.QueuePositionApply();
+                if(itemNetworkData.Apply(this)) itemNetworkData.QueuePositionApply();
             }
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.items.ContainsKey(itemId)) {
-                ItemNetworkData ind = ModManager.serverInstance.items[itemId];
-
-                ind.Apply(this);
-
+            var session = ModManager.serverInstance;
+            if(!session.items.TryGetValue(itemId, out ItemNetworkData item)) return true;
+            lock(item) {
+                if(!session.item_owner.TryGetValue(itemId, out int owner) || owner != client.ClientId) return true;
+                if(!item.Apply(this)) return true;
                 server.SendToAllExcept(this, client.ClientId);
             }
             return true;
