@@ -108,8 +108,10 @@ namespace AMP.Network.Data.Sync {
             creatureId = p.creatureId;
             height     = p.height;
 
-            position  = p.playerPos;
-            rotationY = p.playerRotY;
+            if(!receivedPos) {
+                position  = p.playerPos;
+                rotationY = p.playerRotY;
+            }
 
             uniqueId  = p.uniqueId;
             return true;

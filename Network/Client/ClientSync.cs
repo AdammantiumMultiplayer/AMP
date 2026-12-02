@@ -110,6 +110,9 @@ namespace AMP.Network.Client {
         }
 
         private bool playerDataSent = false;
+        private int avatarSnapshotRetries;
+        private float nextAvatarSnapshotRetry;
+
         // Send the local player position about 30/sec
         IEnumerator PlayerTickThread() {
             float time = Time.time; // Local on purpose, the time field belongs to the watchdog timer in Update
@@ -145,8 +148,9 @@ namespace AMP.Network.Client {
                             CreatureEquipment.Read(syncData.myPlayerData);
                             syncData.myPlayerData.creature = Player.currentCreature;
                             syncData.myPlayerData.avatarGeneration++;
-                            new PlayerDataPacket(syncData.myPlayerData, SystemInfo.deviceUniqueIdentifier).SendToServerReliable();
-                            new PlayerEquipmentPacket(syncData.myPlayerData).SendToServerReliable();
+                            avatarSnapshotRetries = 2;
+                            nextAvatarSnapshotRetry = Time.unscaledTime + forceResendTime;
+                            SendAvatarSnapshot();
 
                             SendModListToServer();
 
@@ -157,7 +161,7 @@ namespace AMP.Network.Client {
 
                             playerDataSent = true;
                         } else {
-                            SendMyPos();
+                            SendMyPos(RetryAvatarSnapshot());
                         }
                     } else {
                         Log.Err("No player creature found.");
@@ -166,6 +170,22 @@ namespace AMP.Network.Client {
                     Log.Err(Defines.CLIENT, $"Error: {e}");
                 }
             }
+        }
+
+        private void SendAvatarSnapshot() {
+            var player = syncData.myPlayerData;
+            new PlayerDataPacket(player, player.uniqueId).SendToServerReliable();
+            new PlayerEquipmentPacket(player).SendToServerReliable();
+        }
+
+        private bool RetryAvatarSnapshot() {
+            if(avatarSnapshotRetries <= 0 || Time.unscaledTime < nextAvatarSnapshotRetry) return false;
+
+            SendAvatarSnapshot();
+            localPlayer?.SendHealthPacket();
+            avatarSnapshotRetries--;
+            nextAvatarSnapshotRetry = Time.unscaledTime + forceResendTime;
+            return true;
         }
 
         // Check item, creature and entity position about 10/sec

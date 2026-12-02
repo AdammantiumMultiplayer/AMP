@@ -6,6 +6,8 @@ using Netamite.Client.Definition;
 using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
 using Netamite.Server.Definition;
+using System;
+using System.Linq;
 using UnityEngine;
 
 namespace AMP.Network.Packets.Implementation {
@@ -41,10 +43,13 @@ namespace AMP.Network.Packets.Implementation {
             #endif
 
             ModManager.clientSync?.QueueAvatarUpdate(clientId, avatarGeneration, pnd => {
+                bool unchanged = pnd.creature != null && pnd.HasAppearance && colors != null &&
+                    pnd.colors.SequenceEqual(colors) && pnd.equipment.SequenceEqual(equipment ?? Array.Empty<string>()) &&
+                    pnd.ethnicGroup == ethnicGroup;
                 if(!pnd.Apply(this) || pnd.isSpawning) return;
                 if(pnd.creature == null) {
                     Spawner.TrySpawnPlayer(pnd);
-                } else {
+                } else if(!unchanged) {
                     CreatureEquipment.Apply(pnd);
                 }
             });
