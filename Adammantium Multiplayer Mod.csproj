@@ -173,6 +173,7 @@
     <Compile Include="GameInteraction\Components\PaperUI.cs" />
     <Compile Include="GameInteraction\Components\TextDisplay.cs" />
     <Compile Include="GameInteraction\CrystalHuntSync.cs" />
+    <Compile Include="GameInteraction\FocusGravitySync.cs" />
     <Compile Include="GameInteraction\HealthbarObject.cs" />
     <Compile Include="GameInteraction\PlayerEquipment.cs" />
     <Compile Include="GameInteraction\LevelFunc.cs" />
@@ -230,6 +231,7 @@
     <Compile Include="Network\Packets\Implementation\BookAvailabilityPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ChangeFactionPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CrystalHuntSyncPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\FocusGravityPushPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureAnimationPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureStancePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureSlicePacket.cs" />

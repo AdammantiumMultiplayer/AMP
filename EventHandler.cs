@@ -174,6 +174,7 @@ namespace AMP {
         private static void EventManager_OnSpellUsed(string spellId, Creature creature, Side side) {
             NetworkCreature networkCreature = creature.GetComponent<NetworkCreature>();
             if(networkCreature != null) {
+                if(spellId == "Gravity" && networkCreature is NetworkLocalPlayer local) local.TrackFocusGravity(side);
                 networkCreature.OnSpellUsed(spellId, side);
             }
         }
