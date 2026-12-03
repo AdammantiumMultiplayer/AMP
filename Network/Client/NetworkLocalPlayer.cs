@@ -9,6 +9,7 @@ namespace AMP.Network.Client {
     internal class NetworkLocalPlayer : NetworkCreature {
 
         internal static NetworkLocalPlayer Instance;
+        internal readonly BurningGraspSync burningGrasp = new BurningGraspSync();
 
         protected void Awake() {
             creature = Player.currentCreature;
@@ -25,7 +26,11 @@ namespace AMP.Network.Client {
         internal string rightTargetHandPoseId = "";
         internal string rightDefaultHandPoseId = "";
 
-        public override ManagedLoops EnabledManagedLoops => ManagedLoops.FixedUpdate;
+        public override ManagedLoops EnabledManagedLoops => ManagedLoops.FixedUpdate | ManagedLoops.LateUpdate;
+
+        public override void ManagedLateUpdate() {
+            burningGrasp.Update(creature);
+        }
 
         internal override bool IsSending() {
             return true;
@@ -64,6 +69,7 @@ namespace AMP.Network.Client {
         }
 
         internal new void UnregisterEvents() {
+            burningGrasp.Reset();
             if(!registeredEvents) return;
             
             foreach (Wearable w in creature.equipment.wearableSlots) {

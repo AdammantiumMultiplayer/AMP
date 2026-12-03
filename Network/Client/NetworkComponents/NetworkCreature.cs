@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -390,6 +391,8 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private void Creature_OnDamageEvent(CollisionInstance collisionInstance, EventTime eventTime) {
+            if(eventTime == EventTime.OnStart && BurningGraspSync.HandleReplicaDamage(creatureNetworkData, collisionInstance)) return;
+
             // Spell of another player we only run for the visuals, its caster reports the hit
             if(collisionInstance.IsDoneByRemotePlayerSpell()) {
                 creature.currentHealth = creatureNetworkData.health;
