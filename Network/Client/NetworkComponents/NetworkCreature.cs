@@ -390,6 +390,13 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private void Creature_OnDamageEvent(CollisionInstance collisionInstance, EventTime eventTime) {
+            if(eventTime == EventTime.OnStart && creatureNetworkData?.networkedId > 0 && !IsSending() &&
+               collisionInstance.damageStruct.isStatus && collisionInstance.damageStruct.damageType == DamageType.Fire &&
+               collisionInstance.casterHand == null && collisionInstance.sourceColliderGroup == null) {
+                collisionInstance.damageStruct.damage = 0f;
+                return;
+            }
+
             // Spell of another player we only run for the visuals, its caster reports the hit
             if(collisionInstance.IsDoneByRemotePlayerSpell()) {
                 creature.currentHealth = creatureNetworkData.health;
