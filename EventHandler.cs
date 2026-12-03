@@ -174,6 +174,8 @@ namespace AMP {
         private static void EventManager_OnSpellUsed(string spellId, Creature creature, Side side) {
             NetworkCreature networkCreature = creature.GetComponent<NetworkCreature>();
             if(networkCreature != null) {
+                if(spellId == "Fire" && networkCreature is NetworkLocalPlayer)
+                    FireBurnSync.Track(creature.GetHand(side)?.caster);
                 networkCreature.OnSpellUsed(spellId, side);
             }
         }

@@ -60,6 +60,7 @@
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        FIRE_BURN                   = 106,
 
         MOD_LIST                    = 110,
         
