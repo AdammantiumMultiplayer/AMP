@@ -59,6 +59,7 @@ namespace AMP.Network.Data.Sync {
         private Queue<ItemActivationPacket> pendingActivations;
         private bool replayingActivations;
         internal ItemPenetrationPacket penetration;
+        internal MadluItemStatePacket madluState;
         internal bool meteorImpacted;
 
         // Value of the item, so the shop gives everyone the same price (see ReadValue / ApplyValue)

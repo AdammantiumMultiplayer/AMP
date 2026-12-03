@@ -68,6 +68,8 @@ namespace AMP.Network.Data.Sync {
         
         internal ClientData lastDamager;
         internal int avatarGeneration;
+        internal MadluFocusPacket.FocusKind madluFocusLeft;
+        internal MadluFocusPacket.FocusKind madluFocusRight;
         private bool avatarRetired;
         #endregion
         
@@ -89,6 +91,7 @@ namespace AMP.Network.Data.Sync {
             if(p.avatarGeneration != avatarGeneration) {
                 if(remote && (creature != null || isSpawning)) Despawn();
                 avatarGeneration = p.avatarGeneration;
+                madluFocusLeft = madluFocusRight = MadluFocusPacket.FocusKind.None;
                 avatarRetired = false;
                 receivedPos = false;
                 lastRagdollTimestamp = 0;
