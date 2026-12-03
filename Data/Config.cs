@@ -120,6 +120,7 @@ namespace AMP.Data {
         public const float MAX_LATENCY_COMP_FACTOR   = 0.75f;
 
         public const float REQUIRED_DAMAGE_FOR_CREATURE_TRANSFER = 0.01f; // 1% of max health
+        internal const float CREATURE_DAMAGE_TRANSFER_COOLDOWN = 1f;
 
         // Ragdoll synced NPCs (not owned by us): Move the parts by setting their velocity in the physics step, instead of placing them as kinematic parts.
         // Makes them react to hits and get pulled back into the synced pose afterwards. Falls back to placing them, if the parts don't follow the pose.
