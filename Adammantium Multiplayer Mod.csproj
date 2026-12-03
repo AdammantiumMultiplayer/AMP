@@ -233,6 +233,7 @@
     <Compile Include="Network\Packets\Implementation\CreatureAnimationPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureStancePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureSlicePacket.cs" />
+    <Compile Include="Network\Packets\Implementation\LightningStunPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureHealthChangePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureHealthSetPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreaturePositionPacket.cs" />
@@ -297,6 +298,7 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <Compile Include="GameInteraction\RemoteSpellMerge.cs" />
+    <Compile Include="GameInteraction\LightningStunSync.cs" />
     <Compile Include="GameInteraction\Spawner.cs" />
     <Compile Include="GameInteraction\MeteorVisuals.cs" />
     <Compile Include="Security\Encryption.cs" />
