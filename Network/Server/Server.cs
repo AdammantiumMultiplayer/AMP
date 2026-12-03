@@ -1,5 +1,6 @@
 ﻿using AMP.Data;
 using AMP.Events;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Data;
 using AMP.Network.Data.Sync;
@@ -28,6 +29,7 @@ namespace AMP.Network.Server {
         public string currentLevel = null;
         public string currentMode = null;
         public Dictionary<string, string> currentOptions = new Dictionary<string, string>();
+        private readonly Dictionary<string, DalgarianDoorStatePacket> dalgarianDoors = new Dictionary<string, DalgarianDoorStatePacket>();
 
         private int currentItemId = 1;
         public int CurrentItemId {
@@ -237,7 +239,25 @@ namespace AMP.Network.Server {
                 }
             }
 
-            netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
+            lock(dalgarianDoors) {
+                foreach(var state in dalgarianDoors.Values) netamiteServer.SendTo(client, state);
+                netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
+            }
+        }
+
+        internal void UpdateDalgarianDoor(DalgarianDoorStatePacket state) {
+            lock(dalgarianDoors) {
+                if(!string.Equals(currentLevel, DalgarianDoorSync.LevelId, StringComparison.OrdinalIgnoreCase) ||
+                   !currentOptions.TryGetValue(ThunderRoad.LevelOption.Seed.ToString(), out var seed) ||
+                   !int.TryParse(seed, out int currentSeed) || state.seed != currentSeed) return;
+
+                if(dalgarianDoors.TryGetValue(state.doorId, out var previous)) {
+                    if(previous.open == state.open) return;
+                } else if(dalgarianDoors.Count >= 256) return;
+
+                dalgarianDoors[state.doorId] = state;
+                netamiteServer.SendToAll(state);
+            }
         }
 
         private void ProcessPacket(ClientInformation client, NetPacket p) {
@@ -323,6 +343,7 @@ namespace AMP.Network.Server {
         }
 
         internal void ClearItemsAndCreatures() {
+            lock(dalgarianDoors) { dalgarianDoors.Clear(); }
             lock(creatures) { creatures.Clear(); }
             lock(creature_owner) { creature_owner.Clear(); }
             lock(items) { items.Clear(); }

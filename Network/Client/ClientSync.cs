@@ -27,6 +27,7 @@ using Item = ThunderRoad.Item;
 namespace AMP.Network.Client {
     internal class ClientSync : MonoBehaviour {
         internal SyncData syncData = new SyncData();
+        internal readonly DalgarianDoorSync dalgarianDoors = new DalgarianDoorSync();
         private readonly ConditionalWeakTable<Item, ItemNetworkData> localProjectiles = new ConditionalWeakTable<Item, ItemNetworkData>();
 
         private CancellationTokenSource threadCancel = new CancellationTokenSource();
@@ -65,7 +66,7 @@ namespace AMP.Network.Client {
         float time = 0f;
         void Update() {
             if(ModManager.clientInstance.netclient.ClientId <= 0) return;
-
+            dalgarianDoors.Update();
 
             // Unscaled, so slow motion doesn't stretch the timer
             time += Time.unscaledDeltaTime;
