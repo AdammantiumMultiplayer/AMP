@@ -1,8 +1,10 @@
 ﻿using AMP.Data;
 using AMP.Extension;
+using AMP.Datatypes;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Data.Sync;
+using AMP.Network.Helper;
 using AMP.SupportFunctions;
 using System;
 using System.Collections.Generic;
@@ -347,7 +349,13 @@ namespace AMP.GameInteraction {
                                 projectile.imbueEnergyTransfered = spellCastProjectile.projectileImbueEnergyTransferred;
                                 projectile.imbueSpellCastCharge = spellCastProjectile;
 
-                                projectile.Fire(Vector3.one, GetProjectileEffect(spellCastProjectile, itemNetworkData.useFireStaffEffect));
+                                if(itemNetworkData.npcSpellCasterId > 0) {
+                                    var caster = SyncFunc.GetCreature(ItemHolderType.CREATURE, itemNetworkData.npcSpellCasterId);
+                                    projectile.Fire(itemNetworkData.npcSpellProjectileImpulse, spellCastProjectile.projectileEffectData,
+                                        shooterRagdoll: caster?.ragdoll);
+                                } else {
+                                    projectile.Fire(Vector3.one, GetProjectileEffect(spellCastProjectile, itemNetworkData.useFireStaffEffect));
+                                }
                             }
                         }
                     }

@@ -71,6 +71,8 @@ namespace AMP.Network.Data.Sync {
 
         internal long lastPositionTimestamp = 0;
         internal bool useFireStaffEffect;
+        internal int npcSpellCasterId;
+        internal Vector3 npcSpellProjectileImpulse;
         #endregion
 
         #region Packet Generation and Reading
@@ -83,6 +85,10 @@ namespace AMP.Network.Data.Sync {
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
             useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
+            if(p is NpcSpellProjectileSpawnPacket npcProjectile) {
+                npcSpellCasterId = npcProjectile.casterId;
+                npcSpellProjectileImpulse = npcProjectile.impulse;
+            }
             valueOverride = p.valueOverride;
             isUsed       = p.isUsed;
             forSale      = p.forSale;

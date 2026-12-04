@@ -78,6 +78,7 @@ namespace AMP.Network.Packets.Implementation {
 
         internal static ItemSpawnPacket Create(ItemNetworkData ind, ItemMagicProjectile projectile = null) {
             if(ind.useFireStaffEffect) return new FireStaffProjectileSpawnPacket(ind, projectile);
+            if(ind.npcSpellCasterId > 0) return new NpcSpellProjectileSpawnPacket(ind);
             return new ItemSpawnPacket(ind, projectile);
         }
 
@@ -178,6 +179,12 @@ namespace AMP.Network.Packets.Implementation {
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
             ItemNetworkData ind = new ItemNetworkData();
             ind.Apply(this);
+            if(ind.npcSpellCasterId > 0 && (!ind.isMagicProjectile || !NpcSpellCastPacket.IsFinite(ind.npcSpellProjectileImpulse) ||
+               !ModManager.serverInstance.creature_owner.TryGetValue(ind.npcSpellCasterId, out int casterOwner) ||
+               casterOwner != client.ClientId)) {
+                // The projectile can finish spawning after its NPC changes owners.
+                ind.npcSpellCasterId = 0;
+            }
 
             //Log.Debug($"{itemId}  {type}  {category}");
 

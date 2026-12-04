@@ -824,6 +824,7 @@ namespace AMP.Network.Client {
             };
             
             itemSync.useFireStaffEffect = ItemSpawnPacket.UsesFireStaffEffect(projectile);
+            NpcSpellSync.ReadProjectile(itemSync, projectile);
             itemSync.ReadValue();
 
             ItemNetworkData foundItem = SyncFunc.DoesItemAlreadyExist(itemSync, ModManager.clientSync.syncData.items);

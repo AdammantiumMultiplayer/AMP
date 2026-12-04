@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -241,8 +242,13 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         protected void RegisterBrainEvents() {
-            if(creature.brain == null) return;
-            
+            if(this is NetworkPlayerCreature || creatureNetworkData == null || creature.mana == null) return;
+            if(creature.mana.casterLeft != null) leftNpcSpell = new NpcSpellSync(this, creature.mana.casterLeft);
+            if(creature.mana.casterRight != null) rightNpcSpell = new NpcSpellSync(this, creature.mana.casterRight);
+            var left = creatureNetworkData.GetSpellCast(Side.Left);
+            var right = creatureNetworkData.GetSpellCast(Side.Right);
+            if(left != null) ShowNpcSpell(left);
+            if(right != null) ShowNpcSpell(right);
         }
         #endregion
         
@@ -287,8 +293,10 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         protected void UnregisterBrainEvents() {
-            if(creature.brain == null) return;
-            
+            leftNpcSpell?.Dispose();
+            rightNpcSpell?.Dispose();
+            leftNpcSpell = null;
+            rightNpcSpell = null;
         }
         #endregion
         
@@ -492,6 +500,8 @@ namespace AMP.Network.Client.NetworkComponents {
             if(creature == null) return;
 
             bool owning = IsSending();
+            leftNpcSpell?.UpdateOwnership(owning);
+            rightNpcSpell?.UpdateOwnership(owning);
 
             if(owning) {
                 NetworkComponentManager.SetTickRate(this, UnityEngine.Random.Range(50, 200), ManagedLoops.Update);
@@ -518,6 +528,10 @@ namespace AMP.Network.Client.NetworkComponents {
                 enableSelfDamage = false;
             }
 
+            if(creature.isKilled) {
+                leftNpcSpell?.StopVisual();
+                rightNpcSpell?.StopVisual();
+            }
             if(enableBrain) {
                 creature.brain?.instance?.Start();
             } else {
@@ -684,10 +698,22 @@ namespace AMP.Network.Client.NetworkComponents {
             }
         }
 
+        private NpcSpellSync leftNpcSpell;
+        private NpcSpellSync rightNpcSpell;
+
+        internal void ShowNpcSpell(NpcSpellCastPacket packet) {
+            if(creature == null || creature.isKilled || IsSending()) return;
+            (packet.hand == Side.Left ? leftNpcSpell : rightNpcSpell)?.Show(packet);
+        }
+
         private Dictionary<Side, CastingInfo> currentActiveSpells = new Dictionary<Side, CastingInfo>();
         internal void OnSpellUsed(string spellId, Side side) {
             if(!IsSending()) return;
-            if(spellId == null || spellId.Length == 0) return;
+            if(string.IsNullOrEmpty(spellId)) return;
+            if(!(this is NetworkPlayerCreature) && NpcSpellSync.Supports(creature.mana?.GetCaster(side)?.spellInstance)) {
+                if(currentActiveSpells.ContainsKey(side)) OnSpellStopped(side);
+                return;
+            }
 
             if(currentActiveSpells.ContainsKey(side)) {
                 if(currentActiveSpells[side].magicId.Equals(spellId)) {
@@ -729,6 +755,8 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
         private void CheckForMagic() {
+            leftNpcSpell?.SendCharge();
+            rightNpcSpell?.SendCharge();
             if(currentActiveSpells.Count > 0) {
                 foreach(KeyValuePair<Side, CastingInfo> entry in currentActiveSpells) {
 
@@ -747,7 +775,8 @@ namespace AMP.Network.Client.NetworkComponents {
                         });
                     } else {
                         if(entry.Value.currentCharge != entry.Value.charge.currentCharge) { // Charge changed
-                            new MagicChargePacket((byte) entry.Key, entry.Value.casterId, entry.Value.casterType, entry.Value.currentCharge, entry.Value.caster.GetShootDirection()).SendToServerUnreliable();
+                            float charge = entry.Value.casterType == ItemHolderType.CREATURE ? entry.Value.charge.currentCharge : entry.Value.currentCharge;
+                            new MagicChargePacket((byte) entry.Key, entry.Value.casterId, entry.Value.casterType, charge, entry.Value.caster.GetShootDirection()).SendToServerUnreliable();
 
                             entry.Value.currentCharge = entry.Value.charge.currentCharge;
                         }
