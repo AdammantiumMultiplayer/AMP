@@ -60,6 +60,8 @@
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        NPC_LIGHTNING_BOLT          = 111,
+        NPC_LIGHTNING_PLAYER_HIT    = 112,
 
         MOD_LIST                    = 110,
         

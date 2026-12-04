@@ -8,6 +8,7 @@ namespace AMP.Network.Data {
     internal class SyncData {
         internal int currentClientItemId = 1;
         internal int currentClientCreatureId = 1;
+        internal int npcLightningBoltSequence;
         internal int currentClientEntityId = 1;
 
         internal PermissionLevel permissionLevel = PermissionLevel.NORMAL;
