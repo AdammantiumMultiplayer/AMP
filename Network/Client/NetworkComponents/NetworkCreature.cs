@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -39,7 +40,12 @@ namespace AMP.Network.Client.NetworkComponents {
                 creatureNetworkData.SetOwnership(ModManager.clientSync.syncData.owningCreatures.Contains(creatureNetworkData.networkedId));
             }
 
-            if(!IsSending()) UpdateCreature();
+            if(!IsSending() || creatureNetworkData.staticOwner) {
+                UpdateCreature();
+            } else {
+                NetworkNpcNavigation.SetAuthority(creature.brain, !creature.isKilled);
+                if(!creature.isKilled) creature.brain?.instance?.Start();
+            }
             RegisterEvents();
 
             if(Config.SHOW_CREATURE_DEBUG_INDICATOR) gameObject.GetElseAddComponent<CreatureDebugIndicator>();
@@ -253,6 +259,7 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         internal void UnregisterEvents() {
+            if(creatureNetworkData != null && creature != null) NetworkNpcNavigation.Forget(creature.brain);
             if(!registeredEvents) return;
             
             creature.OnDamageEvent -= Creature_OnDamageEvent;
@@ -313,28 +320,22 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private void Ragdoll_OnTelekinesisGrabEvent(SpellTelekinesis spellTelekinesis, HandleRagdoll handleRagdoll) {
-            if(!IsSending()) {
-                creatureNetworkData.RequestOwnership(true);
-            }
+            if(spellTelekinesis.spellCaster?.mana?.creature?.isPlayer == true)
+                creatureNetworkData.SendGrabOwnership(true);
         }
         
         private void Ragdoll_OnTelekinesisReleaseEvent(SpellTelekinesis spellTelekinesis, HandleRagdoll handleRagdoll, bool lastHandler) {
-            if(!lastHandler) return;
-            
-            creatureNetworkData.ConvertToSoftOwnership();
+            if(lastHandler && !creature.ragdoll.isGrabbed && spellTelekinesis.spellCaster?.mana?.creature?.isPlayer == true)
+                creatureNetworkData.SendGrabOwnership(false);
         }
         
         private void Ragdoll_OnGrabEvent(RagdollHand ragdollHand, HandleRagdoll handleRagdoll) {
-            if(!ragdollHand.creature.isPlayer) return;
-            if(!IsSending()) {
-                creatureNetworkData.RequestOwnership(true);
-            }
+            if(ragdollHand.creature.isPlayer) creatureNetworkData.SendGrabOwnership(true);
         }
         
         private void Ragdoll_OnUngrabEvent(RagdollHand ragdollHand, HandleRagdoll handleRagdoll, bool lastHandler) {
-            if(!lastHandler) return;
-            
-            creatureNetworkData.ConvertToSoftOwnership();
+            if(lastHandler && !creature.ragdoll.isTkGrabbed && ragdollHand.creature.isPlayer)
+                creatureNetworkData.SendGrabOwnership(false);
         }
         #endregion
         
@@ -368,11 +369,10 @@ namespace AMP.Network.Client.NetworkComponents {
                     throw new Exception("Creature died by unknown causes, need to throw this exception to prevent it.");
                 }
             }*/
-            // Same as with the damage: Only take it over and tell the others, if we killed it. Otherwise the client that did will report it
+            // The owner or the client that landed the killing hit reports the death.
             if(creatureNetworkData.health > 0 && (IsSending() || collisionInstance.IsDoneByLocalAuthority()) && !collisionInstance.IsDoneByRemotePlayerSpell()) {
                 creatureNetworkData.health = -1;
 
-                creatureNetworkData.RequestOwnership();
                 new CreatureHealthSetPacket(creatureNetworkData).SendToServerReliable();
             }
             
@@ -396,8 +396,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 return;
             }
 
-            // On a creature we don't own, only the damage of our own player and the creatures we own counts. Everything else (like the weapon of an other player,
-            // which is synced and hits our copy as well) gets reported by whoever caused it, otherwise it counts twice and the ownership gets transfered to us
+            // On a replica, only report damage from a local source.
             if (!IsSending() && !collisionInstance.IsDoneByLocalAuthority()) {
                 creature.currentHealth = creatureNetworkData.health;
                 return;
@@ -410,7 +409,6 @@ namespace AMP.Network.Client.NetworkComponents {
             //Log.Debug(collisionInstance.damageStruct.damage + " / " + damage);
             creatureNetworkData.health = creatureNetworkData.creature.currentHealth;
             
-            //creatureNetworkData.RequestOwnership();
             new CreatureHealthChangePacket(creatureNetworkData.networkedId, damage).SendToServerReliable();
             Log.Debug(Defines.CLIENT, $"Damaged {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId}) with {damage} damage.");
         }
@@ -454,13 +452,6 @@ namespace AMP.Network.Client.NetworkComponents {
                 networkItem.OnHoldStateChanged();
 
                 Log.Debug(Defines.CLIENT, $"Event: Grabbed item {networkItem.itemNetworkData.dataId} by {networkItem.itemNetworkData.holdingStatesInfo}.");
-            } else {
-                NetworkCreature networkCreature = handle?.GetComponentInParent<NetworkCreature>();
-                if(networkCreature != null && !networkCreature.IsSending() && creatureNetworkData != null) { // Check if creature found and creature calling the event is player
-                    Log.Debug(Defines.CLIENT, $"Event: Grabbed creature {networkCreature.creatureNetworkData.creatureType} by player with hand {side}.");
-                    
-                    creatureNetworkData.RequestOwnership(true);
-                }
             }
         }
 
@@ -475,8 +466,6 @@ namespace AMP.Network.Client.NetworkComponents {
                     networkItem.OnHoldStateChanged();
 
                     Log.Debug(Defines.CLIENT, $"Event: Ungrabbed item {networkItem.itemNetworkData.dataId}.");
-                } else {
-                    creatureNetworkData.ConvertToSoftOwnership();
                 }
             } catch (NullReferenceException) { } // Null check seems to cause it when no network item component is found
         }
@@ -502,7 +491,7 @@ namespace AMP.Network.Client.NetworkComponents {
             }
 
             bool enablePhysics = owning || (ragdollPositions == null || ragdollPositions.Length == 0);
-            bool enableBrain = owning;
+            bool enableBrain = owning && creatureNetworkData?.staticOwner != true;
             bool enableSelfDamage = owning;
             bool shouldBeKilled = creatureNetworkData != null && (creatureNetworkData.health <= 0 || creature.currentHealth <= 0) && !creature.isKilled;
 
@@ -518,6 +507,7 @@ namespace AMP.Network.Client.NetworkComponents {
                 enableSelfDamage = false;
             }
 
+            if(creatureNetworkData != null) NetworkNpcNavigation.SetAuthority(creature.brain, enableBrain);
             if(enableBrain) {
                 creature.brain?.instance?.Start();
             } else {
@@ -529,7 +519,7 @@ namespace AMP.Network.Client.NetworkComponents {
 
             if(enablePhysics) {
                 if(!creature.isKilled) {
-                    if(creature.ragdoll.state == Ragdoll.State.Inert) {
+                    if(creature.ragdoll.state == Ragdoll.State.Inert && creatureNetworkData?.staticOwner != true) {
                         creature.ragdoll.SetState(Ragdoll.State.Standing, true);
                     }
                 }
