@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -358,61 +359,29 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private void Creature_OnKillEvent(CollisionInstance collisionInstance, EventTime eventTime) {
-            if(eventTime == EventTime.OnEnd) UpdateCreature();
-            if(eventTime == EventTime.OnStart) return;
-            if(creatureNetworkData.networkedId <= 0) return;
-            
-            /*if(creatureNetworkData.health > 0 && IsSending()) {
-                if(!collisionInstance.IsDoneByPlayer()) {
-                    creature.currentHealth = creatureNetworkData.health;
-                    throw new Exception("Creature died by unknown causes, need to throw this exception to prevent it.");
-                }
-            }*/
-            // Same as with the damage: Only take it over and tell the others, if we killed it. Otherwise the client that did will report it
-            if(creatureNetworkData.health > 0 && (IsSending() || collisionInstance.IsDoneByLocalAuthority()) && !collisionInstance.IsDoneByRemotePlayerSpell()) {
-                creatureNetworkData.health = -1;
-
-                creatureNetworkData.RequestOwnership();
-                new CreatureHealthSetPacket(creatureNetworkData).SendToServerReliable();
-            }
-            
-            if(creature.isKilled) return;
-            if(!hasPhysicsModifiers) hasPhysicsModifiers = true;
+            if(eventTime != EventTime.OnEnd) return;
+            if(creatureNetworkData.networkedId > 0 && creatureNetworkData.health > 0f)
+                NpcDamageSync.SendDamage(this, collisionInstance, 0f, forceDeath: true);
             UpdateCreature();
         }
         
         private void Creature_OnHealEvent(float heal, Creature healer, EventTime eventTime) {
-            if(creatureNetworkData.networkedId <= 0) return;
-            if(healer == null) return;
-            
-            new CreatureHealthChangePacket(creatureNetworkData.networkedId, heal).SendToServerReliable();
-            Log.Debug(Defines.CLIENT, $"Healed {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId}) with {heal} heal.");
+            if(eventTime == EventTime.OnEnd && creatureNetworkData.networkedId > 0 && heal > 0f)
+                NpcDamageSync.SendHealing(this, healer, heal);
         }
         
+        private float healthBeforeDamage;
         private void Creature_OnDamageEvent(CollisionInstance collisionInstance, EventTime eventTime) {
-            // Spell of another player we only run for the visuals, its caster reports the hit
-            if(collisionInstance.IsDoneByRemotePlayerSpell()) {
-                creature.currentHealth = creatureNetworkData.health;
+            if(NpcDamageSync.UsesServerHealth || creatureNetworkData.networkedId <= 0 ||
+               ModManager.clientInstance?.allowTransmission != true) return;
+            if(eventTime == EventTime.OnStart) {
+                healthBeforeDamage = creature.currentHealth;
                 return;
             }
 
-            // On a creature we don't own, only the damage of our own player and the creatures we own counts. Everything else (like the weapon of an other player,
-            // which is synced and hits our copy as well) gets reported by whoever caused it, otherwise it counts twice and the ownership gets transfered to us
-            if (!IsSending() && !collisionInstance.IsDoneByLocalAuthority()) {
-                creature.currentHealth = creatureNetworkData.health;
-                return;
-            }
-            if(collisionInstance.IsDoneByCreature(creatureNetworkData.creature)) return; // If the damage is done by the creature itself, ignore it
-            if(creatureNetworkData.networkedId <= 0) return;
-            
-            float damage = creatureNetworkData.creature.currentHealth - creatureNetworkData.health; // Should be negative
-            if(damage >= 0) return; // No need to send it, if there was no damaging
-            //Log.Debug(collisionInstance.damageStruct.damage + " / " + damage);
-            creatureNetworkData.health = creatureNetworkData.creature.currentHealth;
-            
-            //creatureNetworkData.RequestOwnership();
-            new CreatureHealthChangePacket(creatureNetworkData.networkedId, damage).SendToServerReliable();
-            Log.Debug(Defines.CLIENT, $"Damaged {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId}) with {damage} damage.");
+            float damage = healthBeforeDamage - creature.currentHealth;
+            if(damage > 0f && !NpcDamageSync.SendDamage(this, collisionInstance, damage))
+                creature.currentHealth = healthBeforeDamage;
         }
         #endregion
         

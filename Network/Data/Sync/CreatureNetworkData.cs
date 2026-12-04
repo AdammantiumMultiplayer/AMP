@@ -3,6 +3,8 @@ using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Packets.Implementation;
 using AMP.Threading;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using ThunderRoad;
 using UnityEngine;
 
@@ -56,6 +58,8 @@ namespace AMP.Network.Data.Sync {
         internal string ethnicGroup;
         
         internal ClientData lastDamager;
+        private Dictionary<int, int> acceptedHealthSequences;
+        private ConditionalWeakTable<CollisionInstance, DamageContact> damageContacts;
         
         internal long lastRagdollTimestamp = 0;
         #endregion
@@ -121,19 +125,44 @@ namespace AMP.Network.Data.Sync {
         }
         
         internal bool Apply(CreatureHealthSetPacket p) {
-            return SetHealth(p.health);
-        }
-        
-        internal bool Apply(CreatureHealthChangePacket p) {
-            return SetHealth(health + p.change);
-        }
-        
-        private bool SetHealth(float newHealth) {
-            bool gotKilled = (health > 0 && newHealth <= 0);
-            
-            health = newHealth;
-
+            bool gotKilled = health > 0 && p.health <= 0;
+            health = p.health;
             return gotKilled;
+        }
+
+        internal bool TryAcceptHealthSequence(int clientId, int sequence) {
+            if(sequence <= 0) return false;
+            if(acceptedHealthSequences == null) acceptedHealthSequences = new Dictionary<int, int>();
+            if(acceptedHealthSequences.TryGetValue(clientId, out int last) && sequence <= last) return false;
+            acceptedHealthSequences[clientId] = sequence;
+            return true;
+        }
+
+        internal bool TryRecordDamageContact(CollisionInstance collision) {
+            if(collision == null || collision.damageStruct.damager == null) return true;
+            if(damageContacts == null) damageContacts = new ConditionalWeakTable<CollisionInstance, DamageContact>();
+            return damageContacts.GetValue(collision, _ => new DamageContact()).TryRecord(collision.damageStruct);
+        }
+
+        private sealed class DamageContact {
+            private float hitTime = float.NegativeInfinity;
+            private float physicsTime;
+            private RagdollPart part;
+            private DamageStruct.Penetration penetration;
+            private bool deep;
+
+            internal bool TryRecord(DamageStruct hit) {
+                float currentPhysicsTime = Time.fixedTime;
+                if(hitTime == hit.time && physicsTime == currentPhysicsTime && part == hit.hitRagdollPart &&
+                   penetration == hit.penetration && deep == hit.penetrationDeepReached) return false;
+
+                hitTime = hit.time;
+                physicsTime = currentPhysicsTime;
+                part = hit.hitRagdollPart;
+                penetration = hit.penetration;
+                deep = hit.penetrationDeepReached;
+                return true;
+            }
         }
         
         internal void ApplyHealthToCreature() {

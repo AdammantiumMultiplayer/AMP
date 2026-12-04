@@ -203,7 +203,7 @@ namespace AMP.GameInteraction {
                     creature.SetFaction(creatureSync.factionId);
 
                     creature.maxHealth = creatureSync.maxHealth;
-                    creature.currentHealth = creatureSync.maxHealth;
+                    creature.currentHealth = Mathf.Max(0f, creatureSync.health);
 
                     CreatureEquipment.Apply(creature, creatureSync.colors, creatureSync.equipment, creatureSync.ethnicGroup);
 
