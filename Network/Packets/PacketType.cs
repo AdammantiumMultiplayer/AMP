@@ -21,7 +21,7 @@
         ITEM_SNAPPING_UNSNAP,
         ITEM_IMBUE,
         ITEM_BREAK,
-        ITEM_SLIDE,
+        ITEM_SLIDE, // Reserved for the old slide packet.
         ITEM_BOW_STRING,
         ITEM_PENETRATION            =  30,
         ITEM_HELD_STAB              =  31,

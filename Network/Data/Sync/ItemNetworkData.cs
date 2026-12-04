@@ -50,7 +50,7 @@ namespace AMP.Network.Data.Sync {
             }
         }
 
-        internal float[] axisPosition = new float[0];
+        internal bool applyingHoldState { get; private set; }
         internal float bowPullRatio = 0f; // How far the string is drawn, if it's a bow (NetworkBowString)
 
         internal bool isMagicProjectile = false;
@@ -105,10 +105,6 @@ namespace AMP.Network.Data.Sync {
 
         internal void Apply(ItemUnsnapPacket p) {
             holdingStates   = new ItemHoldingState[0];
-        }
-
-        internal void Apply(ItemSlidePacket p) {
-            axisPosition = p.axisPosition;
         }
 
         internal void Apply(ItemActivationPacket packet) {
@@ -224,89 +220,57 @@ namespace AMP.Network.Data.Sync {
                     holdingStates = new ItemHoldingState[] {
                         new ItemHoldingState(WorldHolders.GetId(clientsideItem.holder), Holder.DrawSlot.None, ItemHolderType.WORLD)
                     };
-                    axisPosition = new float[0];
                     return; // Snapped to a rack / statue in the level
                 }
             }
 
-            List<ItemHoldingState> states = new List<ItemHoldingState>();
-            List<float> axisPos = new List<float>();
-            byte counter = 1;
-            foreach(Handle handle in clientsideItem.handles) {
-                foreach(RagdollHand ragdollHand in handle.handlers) {
-                    ItemHoldingState itemHoldingState = new ItemHoldingState();
-                    if(SyncFunc.GetCreature(ragdollHand.creature, out itemHoldingState.holderType, out itemHoldingState.holderNetworkId)) {
-                        itemHoldingState.holdingIndex = counter;
-                        itemHoldingState.holdingSide = ragdollHand.side;
-                        if(ragdollHand.gripInfo != null) {
-                            axisPos.Add(ragdollHand.gripInfo.axisPosition);
-                            int index = handle.orientations.IndexOf(ragdollHand.gripInfo.orientation);
-                            if(index != -1) {
-                                itemHoldingState.orientationIndex = (byte) index;
-                            }
-                        } else {
-                            axisPos.Add(0);
-                            itemHoldingState.orientationIndex = 0;
-                        }
-                        states.Add(itemHoldingState);
-                        // Continue, so dual weilding might finally work properly
+            var states = new List<ItemHoldingState>();
+            foreach(RagdollHand hand in clientsideItem.handlers) {
+                if(hand == null || hand.grabbedHandle == null) continue;
+                var handle = hand.grabbedHandle;
+                int index = clientsideItem.handles.IndexOf(handle);
+                if(index < 0 || index >= byte.MaxValue ||
+                   !SyncFunc.GetCreature(hand.creature, out var holderType, out var holderId)) continue;
+
+                var state = new ItemHoldingState(holderId, (byte)(index + 1), hand.side, holderType);
+                var grip = hand.gripInfo;
+                if(grip?.orientation != null) {
+                    int orientation = handle.orientations.IndexOf(grip.orientation);
+                    state.orientationIndex = orientation < 0 ? byte.MaxValue : (byte)orientation;
+                    if(handle.axisLength > 0f && grip.transform != null) {
+                        float axis = handle.transform.InverseTransformPoint(grip.transform.position).y -
+                                     handle.transform.InverseTransformPoint(grip.orientation.transform.position).y;
+                        state.axisPosition = Mathf.Round(axis * 1000f) / 1000f;
                     }
                 }
-                counter++;
+                states.Add(state);
             }
-
             holdingStates = states.ToArray();
-            axisPosition = axisPos.ToArray();
-
-            // If there are no states, just set all values to none
-            if(states.Count == 0) {
-                axisPosition = new float[0];
-            }
-        }
-
-        internal void UpdateSlidePos() {
-            int cnt = 0;
-            foreach(Handle handle in clientsideItem?.handles) {
-                if(cnt >= axisPosition.Length) return;
-
-                if(handle.handlers.Count > 0) {
-                    if(handle.handlers[0].gripInfo != null) {
-                        handle.handlers[0].gripInfo.axisPosition = axisPosition[cnt];
-                        handle.UpdateHandle(handle.handlers[0]);
-                    }
-                    cnt++;
-                }
-            }
         }
 
         /// <param name="startingSync">The item just started getting synced (spawned from the server or matched with a map default item).
         /// It doesn't get taken out of a holder in the level then, the server might not know yet that it sits in a rack.
         /// If it should go into a rack that is full already, it is a duplicate and gets despawned.</param>
         internal void UpdateHoldState(bool startingSync = false) {
-            if(clientsideItem == null) return;
+            if(clientsideItem == null || applyingHoldState) return;
+            applyingHoldState = true;
+            try {
+                ReconcileHoldState(startingSync);
+            } finally {
+                applyingHoldState = false;
+            }
+        }
+
+        private void ReconcileHoldState(bool startingSync) {
             networkItem?.CheckActivationGrip();
+            ReleaseStaleGrips();
 
             if(holdingStates == null || holdingStates.Length == 0) {
                 if(clientsideItem.holder != null && !(startingSync && WorldHolders.IsWorldHolder(clientsideItem.holder)))
                     clientsideItem.holder.UnSnap(clientsideItem);
 
-                if(clientsideItem.mainHandler != null) {
-                    clientsideItem.mainHandler.UnGrab(false);
-                    
-                    if(clientsideItem?.mainHandler?.handles != null) {
-                        foreach(HandleRagdoll hr in clientsideItem.mainHandler.handles) {
-                            hr.Release();
-                        }
-                    }
-                }
-
-                foreach(Handle handle in clientsideItem.handles) {
-                    handle.Release();
-                }
-
                 clientsideItem.ResetRagdollCollision();
             } else {
-                ReleaseStaleGrips();
                 ItemHoldingState worldState = holdingStates.FirstOrDefault(s => s != null && s.holderType == ItemHolderType.WORLD);
                 if(worldState != null) {
                     SnapToWorldHolder(worldState.holderNetworkId, startingSync);
@@ -318,26 +282,13 @@ namespace AMP.Network.Data.Sync {
                     clientsideItem.holder.UnSnap(clientsideItem);
                 }
 
-                // Check that all hands that grab are registered as grabbing
-                int index = 0;
-                foreach(Handle handle in clientsideItem.handles) {
-                    bool isHeld = holdingStates.Where(s => s.holdingIndex == index).ToArray().Length > 0;
-
-                    if(!isHeld) {
-                        handle?.Release();
-                    }
-
-                    index++;
-                }
-
                 // Check that all hands that should grab are grabbing
                 foreach(ItemHoldingState holdingState in holdingStates) {
                     if(holdingState == null) continue;
                     if(holdingState.holderType == ItemHolderType.ITEM) {
                         if(ModManager.clientSync.syncData.items.ContainsKey(holdingState.holderNetworkId)) {
                             ItemNetworkData ind = ModManager.clientSync.syncData.items[holdingState.holderNetworkId];
-                            if(ind.clientsideItem == null) return;
-                            if(ind.clientsideItem.childHolders.Count <= 0) return;
+                            if(ind.clientsideItem == null || ind.clientsideItem.childHolders.Count <= 0) continue;
 
                             ind.clientsideItem.childHolders[0].Snap(clientsideItem);
 
@@ -366,12 +317,12 @@ namespace AMP.Network.Data.Sync {
                             default: break;
                         }
 
-                        if(holdingState.holderType == ItemHolderType.NONE) return;
-                        if(creature == null) return;
+                        if(creature == null) continue;
 
                         if(holdingState.equipmentSlot == Holder.DrawSlot.None) {
-                            ApplyGrip(holdingState, creature.GetHand(holdingState.holdingSide));
-                            Log.Debug(Defines.CLIENT, $"Grabbed item {dataId} by {name} with hand {holdingState.holdingSide}.");
+                            if(ApplyGrip(holdingState, creature.GetHand(holdingState.holdingSide))) {
+                                Log.Debug(Defines.CLIENT, $"Grabbed item {dataId} by {name} with hand {holdingState.holdingSide}.");
+                            }
                         } else { // its in a equipment slot
                                  // Brute Force all other items to be unsnapped - Hopefully this finally fixes it
                             Holder h = creature.equipment.GetHolder(holdingState.equipmentSlot);
@@ -389,6 +340,7 @@ namespace AMP.Network.Data.Sync {
                     }
                 }
             }
+            AttachRemainingGrip();
             ReplayPendingActivations();
         }
 
@@ -401,33 +353,68 @@ namespace AMP.Network.Data.Sync {
                     RagdollHand hand = handle.handlers[i];
                     if(hand == null || hand.grabbedHandle != handle) continue;
 
-                    bool keepGrip = holdingStates.Any(state => state != null && state.holdingIndex == index + 1 &&
+                    bool keepGrip = holdingStates != null && holdingStates.Any(state => state != null && state.holdingIndex == index + 1 &&
                         state.equipmentSlot == Holder.DrawSlot.None && state.holdingSide == hand.side &&
                         SyncFunc.GetCreature(state.holderType, state.holderNetworkId, includePlayer: true)?.GetHand(state.holdingSide) == hand);
-                    if(!keepGrip) hand.UnGrab(false);
+                    if(!keepGrip) ReleaseGrip(hand);
                 }
             }
         }
 
-        private void ApplyGrip(ItemHoldingState state, RagdollHand hand) {
+        private bool ApplyGrip(ItemHoldingState state, RagdollHand hand) {
             int index = state.holdingIndex - 1;
-            if(hand == null || index < 0 || index >= clientsideItem.handles.Count) return;
+            if(hand == null || index < 0 || index >= clientsideItem.handles.Count) return false;
             Handle handle = clientsideItem.handles[index];
-            if(handle == null) return;
+            if(handle == null) return false;
 
-            HandlePose pose = state.orientationIndex < handle.orientations.Count ? handle.orientations[state.orientationIndex] : null;
-            bool alreadyHolding = hand.grabbedHandle == handle;
-            if(alreadyHolding && (pose == null || hand.gripInfo?.orientation == pose)) return;
-            float axisPosition = alreadyHolding ? hand.gripInfo?.axisPosition ?? 0f : 0f;
+            HandlePose pose = state.orientationIndex < handle.orientations.Count
+                ? handle.orientations[state.orientationIndex]
+                : handle.GetDefaultOrientation(hand.side);
+            if(pose == null) return false;
+            float axis = Mathf.Clamp(state.axisPosition, -handle.axisLength * 0.5f, handle.axisLength * 0.5f);
 
             try {
-                if(hand.grabbedHandle != null) hand.UnGrab(false);
-                if(pose != null) hand.Grab(handle, pose, axisPosition);
-                else hand.Grab(handle);
+                var grip = hand.gripInfo;
+                if(hand.grabbedHandle == handle && grip?.orientation == pose && grip.transform != null) {
+                    if(grip.axisPosition != axis) {
+                        grip.axisPosition = axis;
+                        grip.transform.position = pose.transform.position + handle.transform.up * (axis * handle.transform.lossyScale.y);
+                        if(grip.joint != null) {
+                            var body = handle.customPhysicBody ?? handle.physicBody;
+                            grip.joint.connectedAnchor = body.transform.InverseTransformPoint(grip.transform.position);
+                        }
+                    }
+                    return false;
+                }
+
+                if(hand.grabbedHandle != null) ReleaseGrip(hand);
+                hand.Grab(handle, pose, axis);
+                if(hand.grabbedHandle != handle) return false;
                 clientsideItem.IgnoreRagdollCollision(hand.ragdoll);
+                return true;
             } catch(Exception e) {
                 Log.Err(e);
+                return false;
             }
+        }
+
+        private static void ReleaseGrip(RagdollHand hand) {
+            if(hand.gripInfo?.type == Handle.GripInfo.Type.IKOnly && hand.ragdoll.ik != null) {
+                hand.ragdoll.ik.SetHandAnchor(hand.side, hand.transform);
+            }
+            hand.UnGrab(false);
+        }
+
+        private void AttachRemainingGrip() {
+            var hand = clientsideItem.mainHandler;
+            if(hand == null || hand.playerHand != null || hand.gripInfo?.type != Handle.GripInfo.Type.IKOnly) return;
+            var handle = hand.grabbedHandle;
+            if(handle == null || handle.item != clientsideItem) return;
+
+            // The native second grip only drives IK until the first hand lets go.
+            if(hand.ragdoll.ik != null) hand.ragdoll.ik.SetHandAnchor(hand.side, hand.transform);
+            handle.Attach(hand, Ragdoll.IsPhysicalState(hand.ragdoll.state));
+            if(hand.gripInfo.type == Handle.GripInfo.Type.HandSync) handle.MoveAndAlignToHand(hand);
         }
         #endregion
 
