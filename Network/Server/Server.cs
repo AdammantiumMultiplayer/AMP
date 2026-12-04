@@ -296,6 +296,7 @@ namespace AMP.Network.Server {
 
             // Prevent a change of owner if the creature is assigned a static owner
             if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
+            if(oldOwnerId == newOwner.ClientId && creatureNetworkData.staticOwner == staticOwner) return;
 
             creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
             
@@ -304,13 +305,13 @@ namespace AMP.Network.Server {
             netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner));
             netamiteServer.SendToAllExcept(new CreatureOwnerPacket(creatureNetworkData.networkedId, false, staticOwner), newOwner.ClientId);
 
-            List<ItemNetworkData> holdingItems = items.Values.Where(ind => ind.holdingStates != null && ind.holdingStates.Where(state => state.holderNetworkId == creatureNetworkData.networkedId).Count() > 0).ToList();
-            foreach(ItemNetworkData item in holdingItems) {
-                //if(item.holderType == ItemHolderType.PLAYER) continue; // Don't transfer items that are held by a player // TODO: Check if needed
-                UpdateItemOwner(item, newOwner);
-            }
-
             if(oldOwnerId != newOwner.ClientId) {
+                List<ItemNetworkData> holdingItems = items.Values.Where(ind => ind.holdingStates != null && ind.holdingStates.Where(state => state.holderNetworkId == creatureNetworkData.networkedId).Count() > 0).ToList();
+                foreach(ItemNetworkData item in holdingItems) {
+                    //if(item.holderType == ItemHolderType.PLAYER) continue; // Don't transfer items that are held by a player // TODO: Check if needed
+                    UpdateItemOwner(item, newOwner);
+                }
+
                 if(oldOwnerId > 0)
                     Log.Debug(Defines.SERVER, $"{newOwner.ClientName} has taken ownership of creature {creatureNetworkData.creatureType} ({creatureNetworkData.networkedId})");
 
@@ -368,7 +369,9 @@ namespace AMP.Network.Server {
                                     lock(creature) {
                                         if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         creature_owner[entry.Key] = migrateUser.ClientId;
+                                        creature.staticOwner = false;
                                         netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
+                                        netamiteServer.SendToAllExcept(new CreatureOwnerPacket(entry.Key, false), migrateUser.ClientId);
                                     }
                                 }
                             }

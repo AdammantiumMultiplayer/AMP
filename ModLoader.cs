@@ -236,6 +236,7 @@ namespace AMP {
 
         public override void ScriptLoaded(ThunderRoad.ModManager.ModData modData) {
             base.ScriptLoaded(modData);
+            NetworkNpcNavigation.Initialize();
             ModManager modManager = new GameObject().AddComponent<ModManager>();
             //parent it under the B&S gamemanager so it doesnt get destroyed
             modManager.transform.SetParent(ThunderRoad.GameManager.local.transform);

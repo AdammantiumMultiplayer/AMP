@@ -31,6 +31,7 @@ namespace AMP.Network.Data.Sync {
         internal volatile bool awaitingDespawn;
         public int clientsideId = 0;
         public bool staticOwner = false;
+        internal bool sendHandoffPose;
 
         // Current stance and idle pose of the creature (ids of the StanceData / IdlePose), synced by the owner
         public string stanceId = "";
@@ -184,49 +185,32 @@ namespace AMP.Network.Data.Sync {
         }
         
         #region Ownership stuff
-        internal void RequestOwnership(bool staticOwner = false) {
-            if(networkedId <= 0) return;
-            if(this.staticOwner && clientsideId <= 0) return;
-            
-            if(clientsideId <= 0){
-                clientsideId = ModManager.clientSync.syncData.currentClientCreatureId++;
-                new CreatureOwnerPacket(networkedId, true, staticOwner).SendToServerReliable();
-            }
-        }
-        
-        /// <summary>
-        /// Checks if there is a static ownership of the creature and turns it into a soft one
-        /// This happens when letting go of the creature and other players could take over again
-        /// </summary>
-        internal void ConvertToSoftOwnership() {
-            if(networkedId <= 0) return;
-            if(!this.staticOwner) return;
-            if(clientsideId <= 0) return;
-            
-            new CreatureOwnerPacket(networkedId, true, false).SendToServerReliable();
+        internal void SendGrabOwnership(bool grabbing) {
+            if(networkedId <= 0 || ModManager.clientInstance?.allowTransmission != true) return;
+            new CreatureOwnerPacket(networkedId, true, grabbing).SendToServerReliable();
         }
         
         internal void SetOwnership(bool owner, bool staticOwner = false) {
             bool wasOwner = clientsideId > 0;
+            if(!owner) awaitingDespawn = false;
+            if(wasOwner == owner && this.staticOwner == staticOwner) return;
+
             if(owner) {
                 if(clientsideId <= 0) clientsideId = ModManager.clientSync.syncData.currentClientCreatureId++;
             } else {
                 clientsideId = 0;
-                awaitingDespawn = false;
             }
             this.staticOwner = staticOwner;
+            sendHandoffPose = owner && (!wasOwner || sendHandoffPose);
+            if(isSpawning) return;
 
-            if (isSpawning) return;
-
-            Dispatcher.Enqueue(() => {
-                // While we owned it, nothing updated the target position, so it's still from when the networking started (usually the spawn).
-                // Start from where the creature is right now instead, otherwise it snaps back there until the new owner sends its position.
-                if(wasOwner && !owner && creature != null && networkCreature != null) {
-                    UpdatePositionFromCreature();
-                    networkCreature.targetPos = position;
-                }
-                networkCreature?.UpdateCreature();
-            });
+            // Keep the current local pose through a grab handoff.
+            if(creature != null && networkCreature != null &&
+               (wasOwner || (owner && staticOwner && (creature.ragdoll.isGrabbed || creature.ragdoll.isTkGrabbed)))) {
+                UpdatePositionFromCreature();
+                networkCreature.targetPos = position;
+            }
+            networkCreature?.UpdateCreature();
         }
         #endregion
     }

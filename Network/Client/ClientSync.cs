@@ -597,8 +597,9 @@ namespace AMP.Network.Client {
                     }
                 }
 
-                if(SyncFunc.hasCreatureMoved(cnd)) {
+                if(cnd.sendHandoffPose || SyncFunc.hasCreatureMoved(cnd)) {
                     cnd.UpdatePositionFromCreature();
+                    cnd.sendHandoffPose = false;
                     if(cnd.ragdollPositions != null) {
                         new CreatureRagdollPacket(cnd).SendToServerUnreliable();
                     } else {

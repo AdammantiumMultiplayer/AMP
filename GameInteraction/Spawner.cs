@@ -188,7 +188,7 @@ namespace AMP.GameInteraction {
 
                 creatureData.containerID = "Empty";
 
-                sync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, callback: (creature) => {
+                sync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, NetworkNpcNavigation.ReplicaRoot, callback: (creature) => {
                     if(ModManager.clientSync != sync ||
                         !sync.syncData.creatures.TryGetValue(networkId, out var active) || active != creatureSync) {
                         creature?.Despawn();
@@ -219,6 +219,7 @@ namespace AMP.GameInteraction {
                     creatureSync.isSpawning = false;
 
                     creatureSync.StartNetworking();
+                    creature.transform.SetParent(ModManager.instance.transform, true);
 
                     // Stance packets that came in while spawning only got stored
                     if(creatureSync.networkCreature != null && !creatureSync.networkCreature.IsSending()) {

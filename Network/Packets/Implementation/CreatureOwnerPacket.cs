@@ -21,21 +21,27 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(owning && !ModManager.clientSync.syncData.owningCreatures.Contains(creatureId)) ModManager.clientSync.syncData.owningCreatures.Add(creatureId);
-            if(!owning && ModManager.clientSync.syncData.owningCreatures.Contains(creatureId)) ModManager.clientSync.syncData.owningCreatures.Remove(creatureId);
-            
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                ModManager.clientSync.syncData.creatures[creatureId].SetOwnership(owning, staticOwner);
-            }
-            
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != sync) return;
+                var owners = sync.syncData.owningCreatures;
+                if(owning && !owners.Contains(creatureId)) owners.Add(creatureId);
+                if(!owning) owners.Remove(creatureId);
+                if(sync.syncData.creatures.TryGetValue(creatureId, out var creature))
+                    creature.SetOwnership(owning, staticOwner);
+            });
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
             var ampServer = ModManager.serverInstance;
-            if(creatureId > 0 && ampServer.creatures.TryGetValue(creatureId, out var creature)) {
+            if(owning && creatureId > 0 && ampServer.creatures.TryGetValue(creatureId, out var creature)) {
                 lock(creature) {
-                    if(ampServer.creatures.ContainsKey(creatureId)) ampServer.UpdateCreatureOwner(creature, client, staticOwner);
+                    if(!ampServer.creatures.TryGetValue(creatureId, out var current) || current != creature) return true;
+                    if(!staticOwner && (!ampServer.creature_owner.TryGetValue(creatureId, out int owner) || owner != client.ClientId))
+                        return true;
+                    ampServer.UpdateCreatureOwner(creature, client, staticOwner);
                 }
             }
             
