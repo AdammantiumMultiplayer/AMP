@@ -30,6 +30,7 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar]       public string[] equipment = new string[0];
         [SyncedVar]       public Color[]  colors    = new Color[0];
         [SyncedVar]       public string   ethnicGroup = "";
+        [SyncedVar]       public int      poseOwnerRevision;
 
         public CreatureSpawnPacket() { }
         
@@ -64,7 +65,7 @@ namespace AMP.Network.Packets.Implementation {
                   , colors:       cnd.colors
                   , ethnicGroup:  cnd.ethnicGroup
                   ) {
-
+            poseOwnerRevision = cnd.poseOwnerRevision;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
@@ -72,6 +73,7 @@ namespace AMP.Network.Packets.Implementation {
                 if(clientsideId > 0 && ModManager.clientSync.syncData.creatures.ContainsKey(-clientsideId)) { // Creature has been spawned by player
                     CreatureNetworkData exisitingSync = ModManager.clientSync.syncData.creatures[-clientsideId];
                     exisitingSync.networkedId = creatureId;
+                    exisitingSync.SetPoseOwnerRevision(poseOwnerRevision);
 
                     ModManager.clientSync.syncData.creatures.TryRemove(-clientsideId, out _);
 
@@ -83,6 +85,7 @@ namespace AMP.Network.Packets.Implementation {
                     if(!ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) { // If creature is not already there
                         cnd = new CreatureNetworkData();
                         cnd.Apply(this);
+                        cnd.SetPoseOwnerRevision(poseOwnerRevision);
 
                         Log.Info(Defines.CLIENT, $"Server has summoned {cnd.creatureType} ({cnd.networkedId})");
                         ModManager.clientSync.syncData.creatures.TryAdd(cnd.networkedId, cnd);

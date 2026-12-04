@@ -47,7 +47,7 @@ namespace AMP.Network.Packets.Implementation {
                 if(client != ClientData.SERVER) {
                     if(!ampServer.creature_owner.TryGetValue(creatureId, out int owner)) return true;
                     if(owner != client.ClientId) {
-                        server.SendTo(client, new CreatureOwnerPacket(creatureId, false, cnd.staticOwner));
+                        server.SendTo(client, new CreatureOwnerPacket(creatureId, false, cnd.staticOwner, cnd.poseOwnerRevision));
                         return true;
                     }
                 }

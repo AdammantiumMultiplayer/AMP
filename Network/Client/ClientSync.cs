@@ -585,25 +585,27 @@ namespace AMP.Network.Client {
                 NetworkCreature networkCreature = cnd.networkCreature;
                 if(networkCreature == null) continue;
                 if(!networkCreature.IsSending()) continue;
+                var creature = cnd.creature;
+                if(creature == null || cnd.poseOwnerRevision <= 0 || !syncData.owningCreatures.Contains(cnd.networkedId)) continue;
 
                 // Stance and idle pose only change every few seconds, so just send them when they did
-                if(cnd.creature != null) {
-                    string stanceId, idlePoseId;
-                    cnd.creature.ReadStance(out stanceId, out idlePoseId);
-                    if(stanceId != cnd.stanceId || idlePoseId != cnd.idlePoseId) {
-                        cnd.stanceId   = stanceId;
-                        cnd.idlePoseId = idlePoseId;
-                        new CreatureStancePacket(cnd).SendToServerReliable();
-                    }
+                creature.ReadStance(out var stanceId, out var idlePoseId);
+                if(stanceId != cnd.stanceId || idlePoseId != cnd.idlePoseId) {
+                    cnd.stanceId   = stanceId;
+                    cnd.idlePoseId = idlePoseId;
+                    new CreatureStancePacket(cnd).SendToServerReliable();
                 }
 
-                if(SyncFunc.hasCreatureMoved(cnd)) {
+                bool transition = cnd.IsPoseTransition(creature.IsRagdolled());
+                if(transition || SyncFunc.hasCreatureMoved(cnd)) {
                     cnd.UpdatePositionFromCreature();
-                    if(cnd.ragdollPositions != null) {
-                        new CreatureRagdollPacket(cnd).SendToServerUnreliable();
-                    } else {
-                        new CreaturePositionPacket(cnd).SendToServerUnreliable();
-                    }
+                    cnd.sentPoseSequence++;
+                    CreaturePosePacket packet = cnd.ragdollPositions != null
+                        ? (CreaturePosePacket)new CreatureRagdollPacket(cnd)
+                        : new CreaturePositionPacket(cnd);
+                    packet.transition = transition;
+                    if(transition) packet.SendToServerReliable();
+                    else packet.SendToServerUnreliable();
                 }
             }
         }

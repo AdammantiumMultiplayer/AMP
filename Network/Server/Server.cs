@@ -219,9 +219,17 @@ namespace AMP.Network.Server {
 
             // Send all spawned creatures to the client
             foreach(KeyValuePair<int, CreatureNetworkData> entry in creatures.ToArray()) {
-                netamiteServer.SendTo(client, new CreatureSpawnPacket(entry.Value));
-                if(!string.IsNullOrEmpty(entry.Value.stanceId)) {
-                    netamiteServer.SendTo(client, new CreatureStancePacket(entry.Value));
+                var creature = entry.Value;
+                lock(creature) {
+                    netamiteServer.SendTo(client, new CreatureSpawnPacket(creature));
+                    if(!string.IsNullOrEmpty(creature.stanceId)) {
+                        netamiteServer.SendTo(client, new CreatureStancePacket(creature));
+                    }
+                    if(creature.lastPoseSequence > 0 && creature.ragdollPositions != null) {
+                        netamiteServer.SendReliableTo(client, new CreatureRagdollPacket(creature) {
+                            poseSequence = creature.lastPoseSequence, transition = true, timestamp = NetworkData.GetDataTimestamp()
+                        });
+                    }
                 }
             }
 
@@ -292,17 +300,23 @@ namespace AMP.Network.Server {
         }
 
         public void UpdateCreatureOwner(CreatureNetworkData creatureNetworkData, ClientData newOwner, bool staticOwner = false) {
-            creature_owner.TryGetValue(creatureNetworkData.networkedId, out int oldOwnerId);
+            int oldOwnerId;
+            lock(creatureNetworkData) {
+                creature_owner.TryGetValue(creatureNetworkData.networkedId, out oldOwnerId);
 
-            // Prevent a change of owner if the creature is assigned a static owner
-            if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
+                // Prevent a change of owner if the creature is assigned a static owner
+                if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
 
-            creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
-            
-            creatureNetworkData.staticOwner = staticOwner;
+                creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
+                if(oldOwnerId != newOwner.ClientId) {
+                    creatureNetworkData.SetPoseOwnerRevision(creatureNetworkData.poseOwnerRevision + 1);
+                }
+                creatureNetworkData.staticOwner = staticOwner;
 
-            netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner));
-            netamiteServer.SendToAllExcept(new CreatureOwnerPacket(creatureNetworkData.networkedId, false, staticOwner), newOwner.ClientId);
+                int revision = creatureNetworkData.poseOwnerRevision;
+                netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner, revision));
+                netamiteServer.SendToAllExcept(new CreatureOwnerPacket(creatureNetworkData.networkedId, false, staticOwner, revision), newOwner.ClientId);
+            }
 
             List<ItemNetworkData> holdingItems = items.Values.Where(ind => ind.holdingStates != null && ind.holdingStates.Where(state => state.holderNetworkId == creatureNetworkData.networkedId).Count() > 0).ToList();
             foreach(ItemNetworkData item in holdingItems) {
@@ -368,7 +382,10 @@ namespace AMP.Network.Server {
                                     lock(creature) {
                                         if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         creature_owner[entry.Key] = migrateUser.ClientId;
-                                        netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
+                                        creature.SetPoseOwnerRevision(creature.poseOwnerRevision + 1);
+                                        int revision = creature.poseOwnerRevision;
+                                        netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true, poseOwnerRevision: revision));
+                                        netamiteServer.SendToAllExcept(new CreatureOwnerPacket(entry.Key, false, poseOwnerRevision: revision), migrateUser.ClientId);
                                     }
                                 }
                             }

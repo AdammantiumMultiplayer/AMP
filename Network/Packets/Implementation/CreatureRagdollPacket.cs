@@ -1,17 +1,12 @@
-﻿using AMP.Network.Data;
-using AMP.Network.Data.Sync;
-using AMP.Threading;
-using Netamite.Client.Definition;
+﻿using AMP.Network.Data.Sync;
 using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
-using Netamite.Server.Definition;
 using UnityEngine;
 
 namespace AMP.Network.Packets.Implementation {
     [PacketDefinition(false, (byte) PacketType.CREATURE_RAGDOLL)]
-    public class CreatureRagdollPacket : AMPPacket {
+    public class CreatureRagdollPacket : CreaturePosePacket {
         [SyncedVar]       public long         timestamp; // This Timestamp is the client timestamp including the server time offset, so its basically the server time
-        [SyncedVar]       public int          creatureId;
         [SyncedVar]       public Vector3      position;
         [SyncedVar(true)] public float        rotationY;
         [SyncedVar(true)] public float        rotationYVel;
@@ -48,59 +43,38 @@ namespace AMP.Network.Packets.Implementation {
                   , velocities:        cnd.ragdollVelocity
                   , angularVelocities: cnd.ragdollAngularVelocity
                   ) {
-
+            poseOwnerRevision = cnd.poseOwnerRevision;
+            poseSequence = cnd.sentPoseSequence;
         }
 
-        public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                CreatureNetworkData cnd = ModManager.clientSync.syncData.creatures[creatureId];
-                if(cnd.isSpawning) return true;
+        internal override bool IsRagdoll => ragdollPositions?.Length > 0 && ragdollPositions.Length == ragdollRotations?.Length;
 
-                // Skip the packet if we already have a newer one
-                if(cnd.lastRagdollTimestamp > timestamp) return true;
-                cnd.lastRagdollTimestamp = timestamp;
+        internal override void ApplyPose(CreatureNetworkData creature, bool predict) {
+            creature.position = position;
+            creature.rotationY = rotationY;
+            creature.velocity = velocity;
+            creature.rotationYVel = rotationYVel;
+            creature.dataTimestamp = timestamp;
+            creature.ragdollPositions = IsRagdoll ? ragdollPositions : null;
+            creature.ragdollRotations = IsRagdoll ? ragdollRotations : null;
+            creature.ragdollVelocity = velocities;
+            creature.ragdollAngularVelocity = angularVelocities;
 
-                // Do our prediction
-                float compensationFactor = NetworkData.GetCompensationFactor(timestamp);
+            if(!predict || !IsRagdoll) return;
+            float compensation = NetworkData.GetCompensationFactor(timestamp);
+            if(!ModManager.safeFile.modSettings.ShouldPredict(compensation)) return;
 
-                if(ModManager.safeFile.modSettings.ShouldPredict(compensationFactor)) {
-                    Vector3[] estimatedRagdollPos = ragdollPositions;
-                    Quaternion[] estimatedRagdollRotation = ragdollRotations;
-                    Vector3 estimatedPlayerPos = position;
-                    float estimatedPlayerRot = rotationY;
-
-                    estimatedPlayerPos = NetworkData.Compensate(estimatedPlayerPos, velocity, compensationFactor);
-                    estimatedPlayerRot = NetworkData.Compensate(estimatedPlayerRot, rotationYVel * Mathf.Rad2Deg, compensationFactor); // Angular velocity is in rad/s, the rotation in degrees
-                    for(int i = 0; i < estimatedRagdollPos.Length && i < velocities.Length; i++) {
-                        // The positions are relative to the root, which already gets compensated above, so only use the parts own movement
-                        estimatedRagdollPos[i] = NetworkData.Compensate(estimatedRagdollPos[i], velocities[i] - velocity, compensationFactor);
-                    }
-                    for(int i = 0; i < estimatedRagdollRotation.Length && i < angularVelocities.Length; i++) {
-                        estimatedRagdollRotation[i] = NetworkData.Compensate(estimatedRagdollRotation[i], angularVelocities[i], compensationFactor);
-                    }
-                    position = estimatedPlayerPos;
-                    rotationY = estimatedPlayerRot;
-                    ragdollPositions = estimatedRagdollPos;
-                    ragdollRotations = estimatedRagdollRotation;
-                }
-
-                cnd.Apply(this);
-
-                cnd.QueuePositionApply();
+            creature.position = NetworkData.Compensate(position, velocity, compensation);
+            creature.rotationY = NetworkData.Compensate(rotationY, rotationYVel * Mathf.Rad2Deg, compensation);
+            creature.ragdollPositions = (Vector3[])ragdollPositions.Clone();
+            creature.ragdollRotations = (Quaternion[])ragdollRotations.Clone();
+            for(int i = 0; i < ragdollPositions.Length && i < (velocities?.Length ?? 0); i++) {
+                // The part positions are relative to the root, so subtract its velocity.
+                creature.ragdollPositions[i] = NetworkData.Compensate(ragdollPositions[i], velocities[i] - velocity, compensation);
             }
-            return true;
-        }
-
-        public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                if(ModManager.serverInstance.creature_owner[creatureId] != client.ClientId) return true;
-
-                CreatureNetworkData cnd = ModManager.serverInstance.creatures[creatureId];
-                cnd.Apply(this);
-
-                server.SendToAllExcept(this, client.ClientId);
+            for(int i = 0; i < ragdollRotations.Length && i < (angularVelocities?.Length ?? 0); i++) {
+                creature.ragdollRotations[i] = NetworkData.Compensate(ragdollRotations[i], angularVelocities[i], compensation);
             }
-            return true;
         }
     }
 }

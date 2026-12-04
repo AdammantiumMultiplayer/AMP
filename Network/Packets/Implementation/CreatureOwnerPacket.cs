@@ -11,23 +11,32 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar] public int  creatureId;
         [SyncedVar] public bool owning;
         [SyncedVar] public bool staticOwner;
+        [SyncedVar] public int  poseOwnerRevision;
 
         public CreatureOwnerPacket() { }
 
-        public CreatureOwnerPacket(int creatureId, bool owning, bool staticOwner = false) {
+        public CreatureOwnerPacket(int creatureId, bool owning, bool staticOwner = false, int poseOwnerRevision = 0) {
             this.creatureId  = creatureId;
             this.owning      = owning;
             this.staticOwner = staticOwner;
+            this.poseOwnerRevision = poseOwnerRevision;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(owning && !ModManager.clientSync.syncData.owningCreatures.Contains(creatureId)) ModManager.clientSync.syncData.owningCreatures.Add(creatureId);
-            if(!owning && ModManager.clientSync.syncData.owningCreatures.Contains(creatureId)) ModManager.clientSync.syncData.owningCreatures.Remove(creatureId);
-            
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                ModManager.clientSync.syncData.creatures[creatureId].SetOwnership(owning, staticOwner);
-            }
-            
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != sync) return;
+                sync.syncData.creatures.TryGetValue(creatureId, out var creature);
+                if(creature != null && poseOwnerRevision < creature.poseOwnerRevision) return;
+
+                var owners = sync.syncData.owningCreatures;
+                if(owning && !owners.Contains(creatureId)) owners.Add(creatureId);
+                if(!owning) owners.Remove(creatureId);
+                if(creature == null) return;
+                creature.SetPoseOwnerRevision(poseOwnerRevision);
+                creature.SetOwnership(owning, staticOwner);
+            });
             return true;
         }
 
