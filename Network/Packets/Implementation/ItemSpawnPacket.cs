@@ -77,6 +77,7 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         internal static ItemSpawnPacket Create(ItemNetworkData ind, ItemMagicProjectile projectile = null) {
+            if(ind.npcFireballCasterId > 0) return new NpcFireballSpawnPacket(ind, projectile);
             if(ind.useFireStaffEffect) return new FireStaffProjectileSpawnPacket(ind, projectile);
             return new ItemSpawnPacket(ind, projectile);
         }

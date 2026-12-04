@@ -1,6 +1,7 @@
 using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Helper;
@@ -60,6 +61,9 @@ namespace AMP.Network.Data.Sync {
         private bool replayingActivations;
         internal ItemPenetrationPacket penetration;
         internal bool meteorImpacted;
+        internal int npcFireballCasterId;
+        internal int npcFireballSpawnId;
+        internal bool npcFireballImpacted;
 
         // Value of the item, so the shop gives everyone the same price (see ReadValue / ApplyValue)
         internal float valueOverride = -1;
@@ -83,6 +87,10 @@ namespace AMP.Network.Data.Sync {
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
             useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
+            if(isMagicProjectile && dataId == NpcFireball.SpellId && p is NpcFireballSpawnPacket fireball) {
+                npcFireballCasterId = fireball.casterId;
+                npcFireballSpawnId = p.clientsideId;
+            }
             valueOverride = p.valueOverride;
             isUsed       = p.isUsed;
             forSale      = p.forSale;

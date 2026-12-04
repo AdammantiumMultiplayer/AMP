@@ -46,8 +46,9 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.items.ContainsKey(itemId)) {
-                ItemNetworkData ind = ModManager.serverInstance.items[itemId];
+            if(ModManager.serverInstance.items.TryGetValue(itemId, out ItemNetworkData ind)) {
+                if(ind.npcFireballCasterId > 0 && client != ClientData.SERVER &&
+                   (!ModManager.serverInstance.item_owner.TryGetValue(itemId, out int owner) || owner != client.ClientId)) return true;
 
                 Log.Debug(Defines.SERVER, $"{client.ClientName} has despawned item {ind.dataId} ({ind.networkedId})");
 

@@ -6,6 +6,7 @@ using AMP.Network.Data;
 using AMP.Network.Data.Sync;
 using AMP.Network.Helper;
 using AMP.Network.Packets.Implementation;
+using AMP.Threading;
 using Netamite.Helper;
 using System;
 using ThunderRoad;
@@ -307,12 +308,22 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         private void Item_OnDespawnEvent(EventTime eventTime) {
+            if(itemNetworkData.npcFireballCasterId > 0 && (!IsSending() || eventTime != EventTime.OnStart)) return;
             //if(!IsSending()) return;
             if(!ModManager.clientInstance.allowTransmission) return;
             
             if(  (itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length == 0) // Check if the item isn't held by anything
               || (itemNetworkData.clientsideId > 0 && itemNetworkData.networkedId > 0)) { // Check if the item is already networked and is in ownership of the client
-                new ItemDespawnPacket(itemNetworkData).SendToServerReliable();
+                var despawn = new ItemDespawnPacket(itemNetworkData);
+                if(itemNetworkData.npcFireballCasterId > 0) {
+                    // Native effects can despawn the item during its collision callback.
+                    ClientSync sync = ModManager.clientSync;
+                    Dispatcher.Enqueue(() => {
+                        if(ModManager.clientSync == sync) despawn.SendToServerReliable();
+                    });
+                } else {
+                    despawn.SendToServerReliable();
+                }
                 Log.Debug(Defines.CLIENT, $"Event: Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) is despawned.");
                 
                 ModManager.clientSync.syncData.items.TryRemove(itemNetworkData.networkedId, out _);

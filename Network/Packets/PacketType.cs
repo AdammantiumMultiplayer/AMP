@@ -62,6 +62,8 @@
         METEOR_IMPACT,
 
         MOD_LIST                    = 110,
+        NPC_FIREBALL_SPAWN          = 114,
+        NPC_FIREBALL_IMPACT         = 115,
         
         MODERATION_PERMISSION_LEVEL = 120,
         MODERATION_VOTE_KICK,
