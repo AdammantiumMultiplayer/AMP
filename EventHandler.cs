@@ -25,6 +25,7 @@ namespace AMP {
             Item.OnItemSpawn                   += EventManager_onItemSpawn;
             EventManager.onCreatureSpawn       += EventManager_onCreatureSpawn;
             EventManager.onCreatureAttacking   += EventManager_onCreatureAttacking;
+            EventManager.OnBowFireEvent        += NpcBowSync.OnBowFire;
             EventManager.OnSpellUsed           += EventManager_OnSpellUsed;
             EventManager.onPossess             += EventManager_onPossess;
             EventManager.OnPlayerPrefabSpawned += EventManager_OnPlayerSpawned;
@@ -43,6 +44,7 @@ namespace AMP {
             Item.OnItemSpawn                   -= EventManager_onItemSpawn;
             EventManager.onCreatureSpawn       -= EventManager_onCreatureSpawn;
             EventManager.onCreatureAttacking   -= EventManager_onCreatureAttacking;
+            EventManager.OnBowFireEvent        -= NpcBowSync.OnBowFire;
             EventManager.OnSpellUsed           -= EventManager_OnSpellUsed;
             EventManager.onPossess             -= EventManager_onPossess;
             EventManager.OnPlayerPrefabSpawned -= EventManager_OnPlayerSpawned;

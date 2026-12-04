@@ -774,10 +774,10 @@ namespace AMP.Network.Client {
              return item.data?.type == ItemData.Type.Crystal || item.GetComponent<SkillTreeCrystal>() != null || item.GetComponent<SkillTreeShard>() != null;
          }
 
-        internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false) {
+        internal void SyncItemIfNotAlready(Item item, bool projectileOnly = false, NpcArrowShotPacket npcShot = null) {
             if(item == null) return;
             if(item.data == null) return;
-            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>(true);
+            ItemMagicProjectile projectile = npcShot == null ? item.GetComponentInChildren<ItemMagicProjectile>(true) : null;
             if(ModManager.clientInstance == null) return;
             if(ModManager.clientSync == null) return;
             if(!ModManager.clientInstance.allowTransmission) return;
@@ -818,6 +818,8 @@ namespace AMP.Network.Client {
                 category = item.data.type,
                 clientsideItem = item,
                 isMagicProjectile = projectile != null,
+                isNpcBowArrow = npcShot != null,
+                pendingNpcShot = npcShot,
                 localSpawnTime = item.spawnTime,
                 position = item.transform.position,
                 rotation = item.transform.eulerAngles

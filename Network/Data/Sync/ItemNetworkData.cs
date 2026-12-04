@@ -53,7 +53,11 @@ namespace AMP.Network.Data.Sync {
         internal float[] axisPosition = new float[0];
         internal float bowPullRatio = 0f; // How far the string is drawn, if it's a bow (NetworkBowString)
 
+        internal long lastBowDrawTimestamp;
         internal bool isMagicProjectile = false;
+        internal bool isNpcBowArrow;
+        internal long lastNpcShotTimestamp;
+        internal NpcArrowShotPacket pendingNpcShot;
         internal float localSpawnTime;
         internal ItemHeldStabPacket heldStab;
         private Queue<ItemActivationPacket> pendingActivations;
@@ -82,6 +86,7 @@ namespace AMP.Network.Data.Sync {
             position     = p.position;
             rotation     = p.rotation;
             isMagicProjectile = p.isMagicProjectile;
+            isNpcBowArrow = p is NpcArrowSpawnPacket;
             useFireStaffEffect = isMagicProjectile && dataId == "Fire" && p is FireStaffProjectileSpawnPacket;
             valueOverride = p.valueOverride;
             isUsed       = p.isUsed;
@@ -89,14 +94,30 @@ namespace AMP.Network.Data.Sync {
         }
 
         internal void Apply(ItemPositionPacket p) {
-            if(p.timestamp < lastPositionTimestamp) return;
+            lock(this) {
+                if(p.timestamp < lastPositionTimestamp) return;
+                lastPositionTimestamp = p.timestamp;
+                position = p.position;
+                rotation = p.rotation;
+                velocity = p.velocity;
+                angularVelocity = p.angularVelocity;
+            }
+        }
 
-            lastPositionTimestamp = p.timestamp;
+        internal void ApplyNpcShot(NpcArrowShotPacket shot) {
+            lastNpcShotTimestamp = shot.timestamp;
+            holdingStates = Array.Empty<ItemHoldingState>();
+            Apply(shot);
+        }
 
-            position        = p.position;
-            rotation        = p.rotation;
-            velocity        = p.velocity;
-            angularVelocity = p.angularVelocity;
+        internal void ApplyPendingNpcShot() {
+            var shot = pendingNpcShot;
+            if(shot == null || clientsideItem == null || networkItem == null) return;
+            pendingNpcShot = null;
+            if(clientsideId > 0 || (holdingStates != null && holdingStates.Length > 0)) return;
+            UpdateHoldState();
+            ApplyPositionToItem();
+            if(lastPositionTimestamp == shot.timestamp) networkItem.StartNpcArrowFlight(shot);
         }
 
         internal void Apply(ItemSnapPacket p) {
