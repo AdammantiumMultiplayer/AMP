@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -11,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using ThunderRoad;
 using ThunderRoad.Skill.SpellPower;
+using ThunderRoad.Skill.Spell;
 using UnityEngine;
 
 namespace AMP.Network.Client.NetworkComponents {
@@ -663,6 +665,32 @@ namespace AMP.Network.Client.NetworkComponents {
         #endregion
 
         #region Magic Syncing
+        private float lastLeftLightningBoltTime = float.NegativeInfinity;
+        private float lastRightLightningBoltTime = float.NegativeInfinity;
+
+        internal void RecordLightningBolt(Side hand) {
+            if(hand == Side.Left) lastLeftLightningBoltTime = Time.unscaledTime;
+            else lastRightLightningBoltTime = Time.unscaledTime;
+        }
+
+        internal float GetLastLightningBoltTime(Side hand) {
+            return hand == Side.Left ? lastLeftLightningBoltTime : lastRightLightningBoltTime;
+        }
+
+        internal void ResetNpcLightningCast() {
+            if(!NpcLightningSpray.Available || creature == null || this is NetworkPlayerCreature) return;
+            ResetHand(Side.Left);
+            ResetHand(Side.Right);
+
+            void ResetHand(Side side) {
+                SpellCaster caster = creature.mana?.GetCaster(side);
+                if(caster?.spellInstance is SpellCastLightning) {
+                    currentActiveSpells.Remove(side);
+                    if(caster.isFiring) caster.Fire(false);
+                }
+            }
+        }
+
         private class CastingInfo {
             public float currentCharge = 0f;
             public SpellCaster caster;
@@ -687,7 +715,13 @@ namespace AMP.Network.Client.NetworkComponents {
         private Dictionary<Side, CastingInfo> currentActiveSpells = new Dictionary<Side, CastingInfo>();
         internal void OnSpellUsed(string spellId, Side side) {
             if(!IsSending()) return;
-            if(spellId == null || spellId.Length == 0) return;
+            if(string.IsNullOrEmpty(spellId)) return;
+            if(NpcLightningSpray.Available && !(this is NetworkPlayerCreature) &&
+               creature.mana?.GetCaster(side) is SpellCaster caster &&
+               caster.spellInstance is SpellCastLightning && !caster.isFiring) {
+                if(currentActiveSpells.ContainsKey(side)) OnSpellStopped(side);
+                return;
+            }
 
             if(currentActiveSpells.ContainsKey(side)) {
                 if(currentActiveSpells[side].magicId.Equals(spellId)) {
@@ -747,7 +781,14 @@ namespace AMP.Network.Client.NetworkComponents {
                         });
                     } else {
                         if(entry.Value.currentCharge != entry.Value.charge.currentCharge) { // Charge changed
-                            new MagicChargePacket((byte) entry.Key, entry.Value.casterId, entry.Value.casterType, entry.Value.currentCharge, entry.Value.caster.GetShootDirection()).SendToServerUnreliable();
+                            if(NpcLightningSpray.Available && entry.Value.casterType == ItemHolderType.CREATURE &&
+                               entry.Value.charge is SpellCastLightning) {
+                                new MagicChargePacket((byte) entry.Key, entry.Value.casterId, entry.Value.casterType,
+                                    Mathf.Clamp01(entry.Value.charge.currentCharge), entry.Value.caster.GetShootDirection()).SendToServerReliable();
+                            } else {
+                                new MagicChargePacket((byte) entry.Key, entry.Value.casterId, entry.Value.casterType,
+                                    entry.Value.currentCharge, entry.Value.caster.GetShootDirection()).SendToServerUnreliable();
+                            }
 
                             entry.Value.currentCharge = entry.Value.charge.currentCharge;
                         }

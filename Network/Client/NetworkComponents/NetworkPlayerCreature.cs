@@ -451,6 +451,17 @@ namespace AMP.Network.Client.NetworkComponents {
 
             // Reset replica health even when this hit won't be sent.
             creature.currentHealth = creature.maxHealth;
+            int lightningNpcId = NpcLightningSpray.GetDamageSource(collisionInstance);
+            if(lightningNpcId > 0) {
+                new NpcLightningPlayerHitPacket {
+                    creatureId = lightningNpcId,
+                    ClientId = playerNetworkData.clientId,
+                    change = -collisionInstance.damageStruct.damage,
+                    pushbackForce = collisionInstance.impactVelocity,
+                    targetAvatarGeneration = avatarGeneration
+                }.SendToServerReliable();
+                return;
+            }
             if(collisionInstance.IsDoneByRemotePlayerSpell()) return; // The caster reports the hit
             //if(!collisionInstance.IsDoneByPlayer()) return; // Damage is not caused by the local player, so no need to mess with the other clients health
             if (collisionInstance.IsDoneByCreature(creature)) { Log.Warn(Defines.AMP, "SelfDamage"); return; } // If the damage is done by the creature itself, ignore it

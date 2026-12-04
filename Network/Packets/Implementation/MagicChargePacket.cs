@@ -33,6 +33,18 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
+            if((ItemHolderType) casterType == ItemHolderType.CREATURE && handIndex != byte.MaxValue) {
+                var sync = ModManager.clientSync;
+                Dispatcher.Enqueue(() => {
+                    if(sync == null || ModManager.clientSync != sync ||
+                       !sync.syncData.creatures.TryGetValue(casterNetworkId, out var npc) || npc.clientsideId > 0 ||
+                       (handIndex != (byte)Side.Left && handIndex != (byte)Side.Right)) return;
+                    SpellCaster caster = npc.creature?.mana?.GetCaster((Side)handIndex);
+                    if(caster != null && caster.isFiring && caster.spellInstance is SpellCastCharge charge)
+                        charge.currentCharge = currentCharge;
+                });
+                return true;
+            }
             Creature c = SyncFunc.GetCreature((ItemHolderType) casterType, casterNetworkId);
             if(c != null) {
                 SpellCaster caster;
@@ -59,6 +71,8 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
+            if((ItemHolderType) casterType == ItemHolderType.CREATURE &&
+               (!ModManager.serverInstance.creature_owner.TryGetValue(casterNetworkId, out int owner) || owner != client.ClientId)) return true;
             server.SendToAllExcept(this, client.ClientId);
             return true;
         }

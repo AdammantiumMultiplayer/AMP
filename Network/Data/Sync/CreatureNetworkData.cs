@@ -225,6 +225,7 @@ namespace AMP.Network.Data.Sync {
                     UpdatePositionFromCreature();
                     networkCreature.targetPos = position;
                 }
+                if(wasOwner != owner && (clientsideId > 0) == owner) networkCreature?.ResetNpcLightningCast();
                 networkCreature?.UpdateCreature();
             });
         }

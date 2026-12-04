@@ -43,42 +43,44 @@ namespace AMP.Network.Packets.Implementation {
                         creature.Heal(change);
                     } else {
                         float previousHealth = creature.currentHealth;
-                        if(Player.invincibility) {
-                            creature.currentHealth -= Math.Abs(change);
-
-                            try {
-                                if(creature.currentHealth <= 0) {
-                                    creature.Kill();
-                                }
-                            } catch(NullReferenceException) { }
-
-                            NetworkLocalPlayer.Instance.SendHealthPacket();
-                        } else {
-                            creature.Damage(Math.Abs(change));
-                        }
-
+                        ApplyHit(creature);
                         Log.Debug(Defines.AMP, $"Received {change} damage. Health {previousHealth} -> {creature.currentHealth}.");
-                        creature.AddForce(pushbackForce, ForceMode.Impulse);
                     }
                 });
             }
             return true;
         }
         
+        protected virtual void ApplyHit(Creature creature) {
+            if(Player.invincibility) {
+                creature.currentHealth -= Math.Abs(change);
+                try {
+                    if(creature.currentHealth <= 0) creature.Kill();
+                } catch(NullReferenceException) { }
+                NetworkLocalPlayer.Instance.SendHealthPacket();
+            } else {
+                creature.Damage(Math.Abs(change));
+            }
+            creature.AddForce(pushbackForce, ForceMode.Impulse);
+        }
+
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
             if(!ModManager.safeFile.hostingSettings.pvpEnable) return true;
+            float multiplier = client.GetDamageMultiplicator();
+            if(multiplier <= 0f) return true;
+            return RelayToAvatar(server, client, multiplier, applyPlayerPushback: true);
+        }
 
-            if(client.GetDamageMultiplicator() <= 0) return true;
-
+        protected bool RelayToAvatar(NetamiteServer server, ClientData client, float multiplier, bool applyPlayerPushback) {
             ClientData target = ModManager.serverInstance.GetClientById(ClientId);
             if(target == null) return true;
             var player = target.player;
             lock(player) {
                 if(!player.HasAvatar(targetAvatarGeneration)) return true;
                 if(change < 0) {
-                    change *= client.GetDamageMultiplicator();
+                    change *= multiplier;
                     if(change >= 0) return true;
-                    pushbackForce = client.ApplyPushbackMultiplicator(pushbackForce);
+                    if(applyPlayerPushback) pushbackForce = client.ApplyPushbackMultiplicator(pushbackForce);
                     player.lastDamager = doneByPlayer ? client : null;
                     ServerEvents.InvokeOnPlayerDamaged(target, change, player.lastDamager);
                 }
