@@ -174,6 +174,7 @@ namespace AMP {
         private static void EventManager_OnSpellUsed(string spellId, Creature creature, Side side) {
             NetworkCreature networkCreature = creature.GetComponent<NetworkCreature>();
             if(networkCreature != null) {
+                NpcGravityThrowSync.Watch(networkCreature, side);
                 networkCreature.OnSpellUsed(spellId, side);
             }
         }

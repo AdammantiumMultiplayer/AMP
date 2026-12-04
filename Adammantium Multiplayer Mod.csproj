@@ -187,6 +187,8 @@
     <Compile Include="Discord\Lib\StorageManager.cs" />
     <Compile Include="Discord\Lib\StoreManager.cs" />
     <Compile Include="EventHandler.cs" />
+    <Compile Include="GameInteraction\NpcGravityThrowSync.cs" />
+    <Compile Include="Network\Packets\Implementation\NpcGravityPlayerPushPacket.cs" />
     <Compile Include="Export\LevelLayoutExporter.cs" />
     <Compile Include="Extension\ComponentExtension.cs" />
     <Compile Include="Extension\CreatureExtension.cs" />
