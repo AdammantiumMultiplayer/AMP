@@ -47,6 +47,13 @@
     <NetamiteDirectory>$(GameDirectory)/BladeAndSorcery_Data/StreamingAssets/Mods/MultiplayerMod</NetamiteDirectory>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(PkgLib_Harmony)/lib/net472/0Harmony.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="Netamite">
       <HintPath>$(NetamiteDirectory)/Netamite.dll</HintPath>
     </Reference>
@@ -173,6 +180,7 @@
     <Compile Include="GameInteraction\Components\PaperUI.cs" />
     <Compile Include="GameInteraction\Components\TextDisplay.cs" />
     <Compile Include="GameInteraction\CrystalHuntSync.cs" />
+    <Compile Include="GameInteraction\NpcDamageSync.cs" />
     <Compile Include="GameInteraction\HealthbarObject.cs" />
     <Compile Include="GameInteraction\PlayerEquipment.cs" />
     <Compile Include="GameInteraction\LevelFunc.cs" />
@@ -394,6 +402,8 @@
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Target Name="DeployMod" AfterTargets="Build">
     <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModDirectory)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)0Harmony.dll" DestinationFolder="$(ModDirectory)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PkgLib_Harmony)/LICENSE" DestinationFiles="$(ModDirectory)/Harmony-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)/Netamite.dll;$(TargetDir)/Netamite.pdb" DestinationFolder="$(ModDirectory)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)/Netamite.Steam.dll;$(TargetDir)/Netamite.Steam.pdb" DestinationFolder="$(ModDirectory)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)/Netamite.Unity.dll;$(TargetDir)/Netamite.Unity.pdb" DestinationFolder="$(ModDirectory)" SkipUnchangedFiles="true" />

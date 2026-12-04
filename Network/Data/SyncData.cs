@@ -9,6 +9,7 @@ namespace AMP.Network.Data {
         internal int currentClientItemId = 1;
         internal int currentClientCreatureId = 1;
         internal int currentClientEntityId = 1;
+        internal int npcHealthChangeSequence;
 
         internal PermissionLevel permissionLevel = PermissionLevel.NORMAL;
 
