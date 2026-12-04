@@ -298,7 +298,7 @@ namespace AMP.GameInteraction {
                 itemData.SpawnAsync((item) => {
                     if(isMeteor) itemNetworkData.isSpawning = false;
                     if(item == null) return;
-                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
+                    if((itemNetworkData.isMagicProjectile || itemNetworkData.isNpcBowArrow) && (ModManager.clientSync != sync ||
                         !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
                         item.Despawn();
                         return;
@@ -323,6 +323,7 @@ namespace AMP.GameInteraction {
                     Log.Debug(Defines.CLIENT, $"Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) spawned from server.");
 
                     itemNetworkData.StartNetworking();
+                    itemNetworkData.ApplyPendingNpcShot();
 
                     //item.lastInteractionTime = Time.time;
 

@@ -21,6 +21,7 @@ namespace AMP.Network.Client.NetworkComponents {
         private ItemPenetrationPacket sentPenetration;
         private Ragdoll embeddedRagdoll;
         private bool wasKinematicBeforeEmbedding;
+        private NpcArrowShotPacket npcArrowFlight;
         
         internal void Init(ItemNetworkData itemNetworkData) {
             CaptureKinematicState(); // Before SetOwnership below, UpdateItem makes items of others kinematic
@@ -82,6 +83,7 @@ namespace AMP.Network.Client.NetworkComponents {
             try {
                 if (IsSending() || itemNetworkData.holdingStates == null || itemNetworkData.holdingStates.Length > 0 ||
                     (embeddedRagdoll != null && item?.mainHandler != null)) {
+                    npcArrowFlight = null;
                     ClearEmbeddedCollision();
                     UpdateHeldStab();
                     return;
@@ -93,6 +95,7 @@ namespace AMP.Network.Client.NetworkComponents {
             UpdateHeldStab();
             if(ApplyEmbeddedPose()) return;
             if(ClearEmbeddedCollision()) UpdateItem();
+            if(npcArrowFlight != null && UpdateNpcArrowFlight()) return;
             
             if(itemNetworkData.lastPositionTimestamp >= NetworkData.GetDataTimestamp() - Config.NET_COMP_DISABLE_DELAY) {
                 if(lastTime > 0) UpdateItem();
@@ -125,6 +128,33 @@ namespace AMP.Network.Client.NetworkComponents {
                     transform.position = targetPos;
                 }
             }
+        }
+
+        internal void StartNpcArrowFlight(NpcArrowShotPacket shot) {
+            npcArrowFlight = shot;
+            UpdateNpcArrowFlight();
+        }
+
+        private bool UpdateNpcArrowFlight() {
+            var shot = npcArrowFlight;
+            if(itemNetworkData.lastPositionTimestamp != shot.timestamp) {
+                npcArrowFlight = null;
+                return false;
+            }
+
+            // Show the launch until the normal arrow position stream catches up.
+            float maxPredictionTime = 1f / Config.BASE_TICK_RATE;
+            float age = (NetworkData.GetDataTimestamp() - shot.timestamp) * 0.001f;
+            targetPos = shot.position + shot.velocity * (Mathf.Clamp(age, 0f, maxPredictionTime) * Time.timeScale);
+            targetRot = Quaternion.Euler(shot.rotation);
+            if(bodyToUpdate != null) {
+                bodyToUpdate.position = targetPos;
+                bodyToUpdate.rotation = targetRot;
+            } else {
+                transform.SetPositionAndRotation(targetPos, targetRot);
+            }
+            if(age >= maxPredictionTime) npcArrowFlight = null;
+            return true;
         }
 
         internal bool SendPenetration() {

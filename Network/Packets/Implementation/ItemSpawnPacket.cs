@@ -78,6 +78,7 @@ namespace AMP.Network.Packets.Implementation {
 
         internal static ItemSpawnPacket Create(ItemNetworkData ind, ItemMagicProjectile projectile = null) {
             if(ind.useFireStaffEffect) return new FireStaffProjectileSpawnPacket(ind, projectile);
+            if(ind.isNpcBowArrow) return new NpcArrowSpawnPacket(ind);
             return new ItemSpawnPacket(ind, projectile);
         }
 
@@ -125,7 +126,7 @@ namespace AMP.Network.Packets.Implementation {
 
                 ClientSync sync = ModManager.clientSync;
                 Dispatcher.Enqueue(() => {
-                    if(exisitingSync.isMagicProjectile) {
+                    if(exisitingSync.isMagicProjectile || exisitingSync.isNpcBowArrow || exisitingSync.pendingNpcShot != null) {
                         if(ModManager.clientSync != sync) return;
 
                         Item item = exisitingSync.clientsideItem;
@@ -135,6 +136,7 @@ namespace AMP.Network.Packets.Implementation {
                         }
                     }
                     exisitingSync.StartNetworking();
+                    NpcBowSync.SendPendingShot(exisitingSync);
                 });
             } else { // Item has been spawned by other player or already existed in session
                 if(ModManager.clientSync.syncData.items.ContainsKey(itemId)) {
@@ -147,10 +149,11 @@ namespace AMP.Network.Packets.Implementation {
 
                 ClientSync sync = ModManager.clientSync;
                 // A despawn can arrive before the main thread handles the spawn.
-                if(ind.isMagicProjectile && !sync.syncData.items.TryAdd(ind.networkedId, ind)) return true;
+                bool spawnDirectly = ind.isMagicProjectile || ind.isNpcBowArrow;
+                if(spawnDirectly && !sync.syncData.items.TryAdd(ind.networkedId, ind)) return true;
                 Dispatcher.Enqueue(() => {
                     if(ModManager.clientSync != sync) return;
-                    if(ind.isMagicProjectile) {
+                    if(spawnDirectly) {
                         if(sync.syncData.items.TryGetValue(ind.networkedId, out ItemNetworkData current) && current == ind) {
                             Spawner.TrySpawnItem(ind);
                         }

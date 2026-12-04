@@ -13,18 +13,25 @@ namespace AMP.Network.Packets.Implementation {
     public class ItemBowStringPacket : AMPPacket {
         [SyncedVar]       public int   itemId;
         [SyncedVar(true)] public float pullRatio;
+        [SyncedVar]       public long timestamp;
 
         public ItemBowStringPacket() { }
 
         public ItemBowStringPacket(int itemId, float pullRatio) {
             this.itemId    = itemId;
             this.pullRatio = pullRatio;
+            timestamp = NetworkData.GetDataTimestamp();
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.items.ContainsKey(itemId)) {
+            var sync = ModManager.clientSync;
+            if(sync != null && sync.syncData.items.TryGetValue(itemId, out var bow)) {
                 // Gets applied every frame by NetworkBowString
-                ModManager.clientSync.syncData.items[itemId].bowPullRatio = pullRatio;
+                lock(bow) {
+                    if(timestamp <= bow.lastBowDrawTimestamp) return true;
+                    bow.lastBowDrawTimestamp = timestamp;
+                    bow.bowPullRatio = pullRatio;
+                }
             }
             return true;
         }
