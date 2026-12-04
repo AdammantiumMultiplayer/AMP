@@ -44,7 +44,8 @@ namespace AMP.Network.Data.Sync {
             }
         }
         
-        internal int clientTarget = 0;
+        internal (int id, int generation) combatTarget;
+        internal bool sentCombatTarget;
         
         internal float maxHealth = 100;
         public float health = 100;
@@ -208,6 +209,7 @@ namespace AMP.Network.Data.Sync {
         
         internal void SetOwnership(bool owner, bool staticOwner = false) {
             bool wasOwner = clientsideId > 0;
+            if(owner != wasOwner) sentCombatTarget = false;
             if(owner) {
                 if(clientsideId <= 0) clientsideId = ModManager.clientSync.syncData.currentClientCreatureId++;
             } else {

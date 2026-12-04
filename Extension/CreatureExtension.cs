@@ -113,7 +113,7 @@ namespace AMP.Extension {
         /// <summary>
         /// Plays a melee attack by its id. Attacks belong to the stance (StanceData), they are not part of the AnimationData catalog.
         /// </summary>
-        internal static bool PlayAttack(this Creature creature, string stanceId, string attackId, float speedMultiplier) {
+        internal static bool PlayAttack(this Creature creature, string stanceId, string attackId, float speedMultiplier, Action onEnd) {
             AttackMotion attack = FindAttackMotion(creature.GetStanceModule()?.currentStanceData, attackId);
             if(attack == null && !string.IsNullOrEmpty(stanceId)) {
                 // The current stance is a filtered copy (difficulty, weapons), so also check the stance from the catalog
@@ -127,7 +127,7 @@ namespace AMP.Extension {
             }
 
             // Same as the game plays it (BrainModuleMelee.PerformAttack)
-            creature.PlayAnimation(attack.animationClip, false, speedMultiplier, null, false, true, false);
+            creature.PlayAnimation(attack.animationClip, false, speedMultiplier, onEnd, false, true, false);
             return true;
         }
 

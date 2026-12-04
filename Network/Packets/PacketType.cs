@@ -51,6 +51,7 @@
         CREATURE_FOLLOW,
         CREATURE_HAND_POSE,
         CREATURE_STANCE,
+        CREATURE_TARGET             =  64,
 
         ENTITY_SPAWN                =  70,
         ENTITY_STATE,

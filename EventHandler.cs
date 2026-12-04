@@ -1,5 +1,7 @@
 ﻿using AMP.Extension;
 using AMP.GameInteraction;
+using AMP.Data;
+using AMP.Logging;
 using AMP.Network.Client;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Data.Sync;
@@ -146,29 +148,21 @@ namespace AMP {
         }
 
         private static void EventManager_onCreatureAttacking(Creature attacker, Creature targetCreature, Transform targetTransform, BrainModuleAttack.AttackType type, BrainModuleAttack.AttackStage stage) {
-            if(ModManager.clientInstance == null) return;
-            if(ModManager.clientSync     == null) return;
-            //if(ModManager.safeFile.modSettings.useAdvancedNpcSyncing) return; // Always syncing the ragdoll, so no need for animations
+            var sync = ModManager.clientSync;
+            if(sync == null || ModManager.clientInstance?.allowTransmission != true || attacker == null ||
+               type != BrainModuleAttack.AttackType.Melee || stage != BrainModuleAttack.AttackStage.WindUp) return;
+            var network = attacker.GetComponent<NetworkCreature>();
+            var npc = network?.creatureNetworkData;
+            if(npc == null || npc.networkedId <= 0 || !network.IsSending()) return;
+            if(!attacker.ReadCurrentAttack(out string attackId, out float speedMultiplier)) return;
 
-            if(stage == BrainModuleAttack.AttackStage.WindUp) {
-                CreatureNetworkData cnd = null;
-                try {
-                    cnd = ModManager.clientSync.syncData.creatures.First(entry => entry.Value.creature == attacker).Value;
-                } catch(InvalidOperationException) { return; } // Creature is not synced
-
-                if(cnd == null) return;
-                if(cnd.networkedId <= 0) return;
-
-                // At the wind up the melee module already plays the attack, so we can read which one it is
-                string attackId;
-                float speedMultiplier;
-                if(!cnd.creature.ReadCurrentAttack(out attackId, out speedMultiplier)) return; // Not a melee attack (bow, spell, throw)
-
-                string stanceId, idlePoseId;
-                cnd.creature.ReadStance(out stanceId, out idlePoseId);
-
-                new CreatureAnimationPacket(cnd.networkedId, stanceId, attackId, speedMultiplier).SendToServerReliable();
-            }
+            sync.SyncCreatureTarget(npc);
+            var attackTarget = CreatureTargetPacket.Identify(sync.syncData, targetTransform != null
+                ? targetTransform.GetComponentInParent<Creature>() : targetCreature);
+            attacker.ReadStance(out string stanceId, out _);
+            new CreatureAnimationPacket(npc.networkedId, stanceId, attackId, speedMultiplier,
+                attacker.transform.eulerAngles.y, attackTarget).SendToServerReliable();
+            Log.Debug(Defines.CLIENT, $"NPC {npc.networkedId} melee {attackId} toward {CreatureTargetPacket.Describe(attackTarget.id, attackTarget.generation)}.");
         }
 
         private static void EventManager_OnSpellUsed(string spellId, Creature creature, Side side) {
