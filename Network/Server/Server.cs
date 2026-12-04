@@ -219,7 +219,15 @@ namespace AMP.Network.Server {
 
             // Send all spawned creatures to the client
             foreach(KeyValuePair<int, CreatureNetworkData> entry in creatures.ToArray()) {
-                netamiteServer.SendTo(client, new CreatureSpawnPacket(entry.Value));
+                lock(entry.Value) {
+                    netamiteServer.SendTo(client, new CreatureSpawnPacket(entry.Value));
+                    var left = entry.Value.GetSpellCast(ThunderRoad.Side.Left);
+                    var right = entry.Value.GetSpellCast(ThunderRoad.Side.Right);
+                    if(entry.Value.health > 0f) {
+                        if(left != null) netamiteServer.SendReliableTo(client, left);
+                        if(right != null) netamiteServer.SendReliableTo(client, right);
+                    }
+                }
                 if(!string.IsNullOrEmpty(entry.Value.stanceId)) {
                     netamiteServer.SendTo(client, new CreatureStancePacket(entry.Value));
                 }
@@ -297,7 +305,10 @@ namespace AMP.Network.Server {
             // Prevent a change of owner if the creature is assigned a static owner
             if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
 
-            creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
+            lock(creatureNetworkData) {
+                creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
+                if(oldOwnerId != newOwner.ClientId) ClearNpcSpellCasts(creatureNetworkData);
+            }
             
             creatureNetworkData.staticOwner = staticOwner;
 
@@ -320,6 +331,15 @@ namespace AMP.Network.Server {
                 }
                 ServerEvents.InvokeOnCreatureOwnerChanged(creatureNetworkData, oldOwner, newOwner);
             }
+        }
+
+        private void ClearNpcSpellCasts(CreatureNetworkData npc) {
+            var left = npc.GetSpellCast(ThunderRoad.Side.Left);
+            var right = npc.GetSpellCast(ThunderRoad.Side.Right);
+            npc.SetSpellCast(ThunderRoad.Side.Left, null);
+            npc.SetSpellCast(ThunderRoad.Side.Right, null);
+            if(left != null) netamiteServer.SendReliableToAll(left.Stopped());
+            if(right != null) netamiteServer.SendReliableToAll(right.Stopped());
         }
 
         internal void ClearItemsAndCreatures() {
@@ -368,6 +388,7 @@ namespace AMP.Network.Server {
                                     lock(creature) {
                                         if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         creature_owner[entry.Key] = migrateUser.ClientId;
+                                        ClearNpcSpellCasts(creature);
                                         netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
                                     }
                                 }

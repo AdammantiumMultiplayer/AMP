@@ -28,6 +28,7 @@
         FIRE_STAFF_PROJECTILE_SPAWN  =  32,
         ITEM_ACTIVATION             =  33,
         ITEM_SHOP_STATE             =  34,
+        NPC_SPELL_PROJECTILE_SPAWN  =  39,
 
         PREPARE_LEVEL_CHANGE        =  40,
         DO_LEVEL_CHANGE,
@@ -60,6 +61,7 @@
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        NPC_SPELL_CAST              = 109,
 
         MOD_LIST                    = 110,
         

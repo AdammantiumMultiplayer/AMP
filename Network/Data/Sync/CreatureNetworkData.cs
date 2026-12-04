@@ -45,6 +45,17 @@ namespace AMP.Network.Data.Sync {
         }
         
         internal int clientTarget = 0;
+        private NpcSpellCastPacket leftSpellCast;
+        private NpcSpellCastPacket rightSpellCast;
+
+        internal NpcSpellCastPacket GetSpellCast(Side hand) {
+            return hand == Side.Left ? leftSpellCast : rightSpellCast;
+        }
+
+        internal void SetSpellCast(Side hand, NpcSpellCastPacket cast) {
+            if(hand == Side.Left) leftSpellCast = cast;
+            else rightSpellCast = cast;
+        }
         
         internal float maxHealth = 100;
         public float health = 100;

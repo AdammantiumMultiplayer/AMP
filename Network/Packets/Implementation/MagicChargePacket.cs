@@ -59,6 +59,8 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
+            if((ItemHolderType) casterType == ItemHolderType.CREATURE &&
+               (!ModManager.serverInstance.creature_owner.TryGetValue(casterNetworkId, out int owner) || owner != client.ClientId)) return true;
             server.SendToAllExcept(this, client.ClientId);
             return true;
         }
