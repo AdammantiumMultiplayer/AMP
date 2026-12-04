@@ -219,6 +219,7 @@ namespace AMP.GameInteraction {
                     creatureSync.isSpawning = false;
 
                     creatureSync.StartNetworking();
+                    if(creatureSync.lastPoseSequence > 0) creatureSync.ApplyPositionToCreature();
 
                     // Stance packets that came in while spawning only got stored
                     if(creatureSync.networkCreature != null && !creatureSync.networkCreature.IsSending()) {

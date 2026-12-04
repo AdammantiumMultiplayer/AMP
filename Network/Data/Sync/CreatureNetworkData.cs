@@ -2,7 +2,6 @@
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Packets.Implementation;
-using AMP.Threading;
 using ThunderRoad;
 using UnityEngine;
 
@@ -57,7 +56,10 @@ namespace AMP.Network.Data.Sync {
         
         internal ClientData lastDamager;
         
-        internal long lastRagdollTimestamp = 0;
+        internal int poseOwnerRevision;
+        internal int lastPoseSequence;
+        internal int sentPoseSequence;
+        private CreaturePosePacket pendingPose;
         #endregion
         
         #region Packet Parsing
@@ -78,19 +80,48 @@ namespace AMP.Network.Data.Sync {
             ethnicGroup = p.ethnicGroup;
         }
         
-        internal void Apply(CreaturePositionPacket p) {
-            if (isSpawning) return;
-            if (ragdollPositions != null) {
-                ragdollPositions = null;
-                ragdollRotations = null;
-                if (networkCreature != null) networkCreature?.SetRagdollInfo(null, null);
-            }
-            position = p.position;
-            rotationY = p.rotationY;
+        internal void SetPoseOwnerRevision(int revision) {
+            if(revision <= poseOwnerRevision) return;
+            poseOwnerRevision = revision;
+            lastPoseSequence = 0;
+            sentPoseSequence = 0;
         }
-        
+
+        internal bool IsPoseTransition(bool ragdolled) {
+            return sentPoseSequence == 0 || ragdolled != (ragdollPositions != null);
+        }
+
+        internal void QueuePose(CreaturePosePacket packet) {
+            lock(this) {
+                if(pendingPose != null && !packet.IsNewerThan(pendingPose.poseOwnerRevision, pendingPose.poseSequence)) return;
+                pendingPose = packet;
+            }
+            QueuePositionApply();
+        }
+
         internal override void ApplyQueuedPosition() {
-            ApplyPositionToCreature();
+            CreaturePosePacket packet;
+            lock(this) {
+                packet = pendingPose;
+                pendingPose = null;
+            }
+            var sync = ModManager.clientSync;
+            if(packet == null || sync == null || !sync.syncData.creatures.TryGetValue(networkedId, out var current) ||
+               current != this) return;
+
+            ApplyRemotePose(packet);
+        }
+
+        internal void ApplyRemotePose(CreaturePosePacket packet) {
+            if(clientsideId > 0 || !packet.IsNewerThan(poseOwnerRevision, lastPoseSequence)) return;
+            ApplyPose(packet, predict: true);
+            if(!isSpawning) ApplyPositionToCreature();
+        }
+
+        internal void ApplyPose(CreaturePosePacket packet, bool predict) {
+            SetPoseOwnerRevision(packet.poseOwnerRevision);
+            lastPoseSequence = packet.poseSequence;
+            packet.ApplyPose(this, predict);
         }
 
         internal void ApplyPositionToCreature() {
@@ -98,26 +129,12 @@ namespace AMP.Network.Data.Sync {
             if (networkCreature == null) this.StartNetworking();
             if (networkCreature.IsSending()) return;
 
-            if (ragdollPositions != null && ragdollRotations != null) networkCreature.SetRagdollInfo(ragdollPositions, ragdollRotations);
-
             networkCreature.targetPos = position;
+            networkCreature.SetRagdollInfo(ragdollPositions, ragdollRotations);
             creature.transform.eulerAngles = new Vector3(0, rotationY, 0);
 
             // Keeps the creature updating (NetworkCreature.ManagedUpdate). This already runs on the main thread, so no need to queue it
             creature.lastInteractionTime = Time.time;
-        }
-        
-        internal void Apply(CreatureRagdollPacket p) {
-            position = p.position;
-
-            if (p.ragdollPositions.Length == 0
-              || p.ragdollRotations.Length == 0) {
-                ragdollPositions = null;
-                ragdollRotations = null;
-            } else {
-                ragdollPositions = p.ragdollPositions;
-                ragdollRotations = p.ragdollRotations;
-            }
         }
         
         internal bool Apply(CreatureHealthSetPacket p) {
@@ -218,15 +235,12 @@ namespace AMP.Network.Data.Sync {
 
             if (isSpawning) return;
 
-            Dispatcher.Enqueue(() => {
-                // While we owned it, nothing updated the target position, so it's still from when the networking started (usually the spawn).
-                // Start from where the creature is right now instead, otherwise it snaps back there until the new owner sends its position.
-                if(wasOwner && !owner && creature != null && networkCreature != null) {
-                    UpdatePositionFromCreature();
-                    networkCreature.targetPos = position;
-                }
-                networkCreature?.UpdateCreature();
-            });
+            // Keep our last pose until the new owner's first update arrives.
+            if(wasOwner && !owner && creature != null && networkCreature != null) {
+                UpdatePositionFromCreature();
+                networkCreature.targetPos = position;
+            }
+            networkCreature?.UpdateCreature();
         }
         #endregion
     }

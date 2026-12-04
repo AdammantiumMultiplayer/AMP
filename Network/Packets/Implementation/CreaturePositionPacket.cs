@@ -1,16 +1,11 @@
-﻿using AMP.Network.Data;
-using AMP.Network.Data.Sync;
-using AMP.Threading;
-using Netamite.Client.Definition;
+﻿using AMP.Network.Data.Sync;
 using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
-using Netamite.Server.Definition;
 using UnityEngine;
 
 namespace AMP.Network.Packets.Implementation {
     [PacketDefinition(false, (byte) PacketType.CREATURE_POSITION)]
-    public class CreaturePositionPacket : AMPPacket {
-        [SyncedVar]       public int     creatureId;
+    public class CreaturePositionPacket : CreaturePosePacket {
         [SyncedVar]       public Vector3 position;
         [SyncedVar(true)] public float   rotationY;
 
@@ -27,32 +22,17 @@ namespace AMP.Network.Packets.Implementation {
                   , position:  cnd.position
                   , rotationY: cnd.rotationY
                   ) {
-
+            poseOwnerRevision = cnd.poseOwnerRevision;
+            poseSequence = cnd.sentPoseSequence;
         }
 
-        public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                CreatureNetworkData cnd = ModManager.clientSync.syncData.creatures[creatureId];
-                if(cnd.isSpawning) return true;
-
-                Dispatcher.Enqueue(() => {
-                    cnd.Apply(this);
-                    cnd.ApplyPositionToCreature();
-                });
-            }
-            return true;
-        }
-
-        public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                if(ModManager.serverInstance.creature_owner[creatureId] != client.ClientId) return true;
-
-                CreatureNetworkData cnd = ModManager.serverInstance.creatures[creatureId];
-                cnd.Apply(this);
-
-                server.SendToAllExcept(this, client.ClientId);
-            }
-            return true;
+        internal override void ApplyPose(CreatureNetworkData creature, bool predict) {
+            creature.position = position;
+            creature.rotationY = rotationY;
+            creature.ragdollPositions = null;
+            creature.ragdollRotations = null;
+            creature.ragdollVelocity = null;
+            creature.ragdollAngularVelocity = null;
         }
     }
 }

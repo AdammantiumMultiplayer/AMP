@@ -264,6 +264,7 @@
     <Compile Include="Network\Packets\Implementation\LevelChangePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureSpawnPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureRagdollPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\CreaturePosePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ActionButtonPressedPacket.cs" />
     <Compile Include="Network\Packets\Implementation\DisplayTextPacket.cs" />
     <Compile Include="Network\Packets\Implementation\PaperUIClosePacket.cs" />
