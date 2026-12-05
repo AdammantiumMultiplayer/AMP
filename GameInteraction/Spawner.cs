@@ -146,7 +146,6 @@ namespace AMP.GameInteraction {
                 //ragdollPart.handles.Clear();
                 ragdollPart.DisableCharJointLimit();
             }
-            creature.PreventDismemberment();
 
             CreatureEquipment.Apply(pnd);
 

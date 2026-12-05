@@ -14,6 +14,7 @@ using UnityEngine;
 
 namespace AMP.Network.Client.NetworkComponents {
     internal class NetworkPlayerCreature : NetworkCreature {
+        private readonly LivingAvatarProtection livingProtection = new LivingAvatarProtection();
 
         private int avatarGeneration;
         internal Transform handLeftTarget;
@@ -105,6 +106,7 @@ namespace AMP.Network.Client.NetworkComponents {
 
         public override void ManagedUpdate() {
             if(IsSending()) return;
+            livingProtection.ClearBurning(creature);
 
             // The performance option got changed, set the ragdoll up for the other mode
             if(physicsArmsApplied != ModLoader.PhysicsBasedPlayerRagdolls && creature != null) UpdateCreature();
@@ -309,12 +311,24 @@ namespace AMP.Network.Client.NetworkComponents {
 
             physicsParts = drivenParts.Count > 0 ? new HashSet<RagdollPart>(drivenParts.Select(entry => entry.Key)) : null;
 
-            // The state change (base.UpdateCreature) can reset the joints, players must never lose a part
-            creature.PreventDismemberment();
+            RefreshLivingProtection();
 
             // The arms are moved by physics now, so they have to be able to pass through the body (the arm swing goes down along the legs).
             // The self collision gets turned off when the player spawns, but the ragdoll state change (base.UpdateCreature) can bring parts of it back.
             if(drivenParts.Count > 0) creature.SetSelfCollision(false);
+        }
+
+        internal void RefreshLivingProtection() {
+            if(creature == null || creature.isPlayer || playerNetworkData == null) return;
+            if(playerNetworkData.HasAvatar(avatarGeneration) && playerNetworkData.health <= 0f) {
+                livingProtection.Release();
+            } else {
+                livingProtection.Apply(creature);
+            }
+        }
+
+        private void Ragdoll_OnStateChange(Ragdoll.State previous, Ragdoll.State current, Ragdoll.PhysicStateChange change, EventTime time) {
+            if(time == EventTime.OnEnd && change != Ragdoll.PhysicStateChange.None) RefreshLivingProtection();
         }
 
         public override void ManagedFixedUpdate() {
@@ -400,6 +414,7 @@ namespace AMP.Network.Client.NetworkComponents {
             creature.OnHeightChanged += Creature_OnHeightChanged;
             creature.ragdoll.OnGrabEvent += Ragdoll_OnGrabEvent;
             creature.ragdoll.OnUngrabEvent += Ragdoll_OnUngrabEvent;
+            creature.ragdoll.OnStateChange += Ragdoll_OnStateChange;
 
             foreach(RagdollHand hand in new RagdollHand[] { creature.handLeft, creature.handRight }) {
                 if(hand == null) continue;
@@ -415,6 +430,7 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
         internal new void UnregisterEvents() {
+            livingProtection.Release();
             if(!registeredEvents) return;
 
             creature.OnDamageEvent -= Creature_OnDamageEvent;
@@ -422,6 +438,7 @@ namespace AMP.Network.Client.NetworkComponents {
             creature.OnHeightChanged -= Creature_OnHeightChanged;
             creature.ragdoll.OnGrabEvent -= Ragdoll_OnGrabEvent;
             creature.ragdoll.OnUngrabEvent -= Ragdoll_OnUngrabEvent;
+            creature.ragdoll.OnStateChange -= Ragdoll_OnStateChange;
 
             foreach(RagdollHand hand in new RagdollHand[] { creature.handLeft, creature.handRight }) {
                 if(hand == null) continue;

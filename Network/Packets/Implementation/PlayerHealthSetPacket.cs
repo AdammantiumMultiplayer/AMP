@@ -28,7 +28,11 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            ModManager.clientSync?.QueueAvatarUpdate(playerId, avatarGeneration, pnd => pnd.Apply(this));
+            ModManager.clientSync?.QueueAvatarUpdate(playerId, avatarGeneration, pnd => {
+                bool wasDead = pnd.health <= 0f;
+                pnd.Apply(this);
+                if(wasDead != (pnd.health <= 0f)) pnd.networkCreature?.RefreshLivingProtection();
+            });
             return true;
         }
 
