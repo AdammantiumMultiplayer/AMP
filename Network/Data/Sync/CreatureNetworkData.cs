@@ -27,10 +27,13 @@ namespace AMP.Network.Data.Sync {
         
         internal bool loaded = false;
         
-        internal bool isSpawning = false;
+        internal ReplicaSpawn spawn;
+        internal bool isSpawning => spawn.InProgress;
         internal volatile bool awaitingDespawn;
         public int clientsideId = 0;
         public bool staticOwner = false;
+        internal long lastOwnershipTransfer;
+        internal bool sendHandoffPose;
 
         // Current stance and idle pose of the creature (ids of the StanceData / IdlePose), synced by the owner
         public string stanceId = "";
@@ -206,7 +209,7 @@ namespace AMP.Network.Data.Sync {
             new CreatureOwnerPacket(networkedId, true, false).SendToServerReliable();
         }
         
-        internal void SetOwnership(bool owner, bool staticOwner = false) {
+        internal void SetOwnership(bool owner, bool staticOwner = false, bool confirmedHandoff = false) {
             bool wasOwner = clientsideId > 0;
             if(owner) {
                 if(clientsideId <= 0) clientsideId = ModManager.clientSync.syncData.currentClientCreatureId++;
@@ -215,10 +218,15 @@ namespace AMP.Network.Data.Sync {
                 awaitingDespawn = false;
             }
             this.staticOwner = staticOwner;
-
-            if (isSpawning) return;
+            if(!owner) sendHandoffPose = false;
+            bool gainedOwnership = owner && (!wasOwner || confirmedHandoff);
+            if(isSpawning) {
+                if(gainedOwnership) sendHandoffPose = true;
+                return;
+            }
 
             Dispatcher.Enqueue(() => {
+                if((clientsideId > 0) != owner) return;
                 // While we owned it, nothing updated the target position, so it's still from when the networking started (usually the spawn).
                 // Start from where the creature is right now instead, otherwise it snaps back there until the new owner sends its position.
                 if(wasOwner && !owner && creature != null && networkCreature != null) {
@@ -226,6 +234,7 @@ namespace AMP.Network.Data.Sync {
                     networkCreature.targetPos = position;
                 }
                 networkCreature?.UpdateCreature();
+                if(gainedOwnership) sendHandoffPose = true;
             });
         }
         #endregion

@@ -76,6 +76,7 @@ namespace AMP {
                 // The player changing the level doesn't get a PrepareLevelChangePacket, so reset the other players here as well,
                 // otherwise a spawn that was running during the level change can keep isSpawning stuck forever
                 if(ModManager.clientSync != null) {
+                    ModManager.clientSync.dalgarianDoors.Reset();
                     ModManager.clientSync.syncData.myPlayerData.creature = null;
                     foreach(PlayerNetworkData playerSync in ModManager.clientSync.syncData.players.Values.ToList()) {
                         playerSync.Despawn();
@@ -175,6 +176,7 @@ namespace AMP {
             NetworkCreature networkCreature = creature.GetComponent<NetworkCreature>();
             if(networkCreature != null) {
                 NpcGravityThrowSync.Watch(networkCreature, side);
+                if(spellId == "Gravity" && networkCreature is NetworkLocalPlayer local) local.TrackFocusGravity(side);
                 networkCreature.OnSpellUsed(spellId, side);
             }
         }
