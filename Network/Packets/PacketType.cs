@@ -55,6 +55,7 @@
         ENTITY_SPAWN                =  70,
         ENTITY_STATE,
         ENTITY_POSITION,
+        DALGARIAN_DOOR_STATE        =  74,
 
 
         MAGIC_SET                   = 100,

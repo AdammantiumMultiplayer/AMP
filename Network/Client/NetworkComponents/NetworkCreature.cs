@@ -253,12 +253,12 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         internal void UnregisterEvents() {
+            if(creature != null) creature.OnDespawnEvent -= Creature_OnDespawnEvent;
             if(!registeredEvents) return;
             
             creature.OnDamageEvent -= Creature_OnDamageEvent;
             creature.OnHealEvent -= Creature_OnHealEvent;
             creature.OnKillEvent -= Creature_OnKillEvent;
-            creature.OnDespawnEvent -= Creature_OnDespawnEvent;
             creature.OnHeightChanged -= Creature_OnHeightChanged;
             
             creature.ragdoll.OnSliceEvent -= Ragdoll_OnSliceEvent;

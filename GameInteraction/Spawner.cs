@@ -1,10 +1,12 @@
 ﻿using AMP.Data;
 using AMP.Extension;
 using AMP.Logging;
+using AMP.Network.Client;
 using AMP.Network.Client.NetworkComponents;
 using AMP.Network.Data.Sync;
 using AMP.SupportFunctions;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using ThunderRoad;
@@ -162,202 +164,197 @@ namespace AMP.GameInteraction {
 
         #region NPCs
         internal static void TrySpawnCreature(CreatureNetworkData creatureSync) {
-            if(!ModManager.clientInstance.allowTransmission) return;
-            if(LevelInfo.IsLoading()) return;
-            if(creatureSync.creature != null) return;
-            if(creatureSync.isSpawning) return;
-            if(creatureSync.awaitingDespawn) return;
-            if(!LevelInfo.IsInActiveArea(creatureSync.position)) return;
+            if(ModManager.clientInstance?.allowTransmission != true || LevelInfo.IsLoading()) return;
+            if(creatureSync.creature != null || creatureSync.awaitingDespawn) return;
 
             var sync = ModManager.clientSync;
             int networkId = creatureSync.networkedId;
-            if(!sync.syncData.creatures.TryGetValue(networkId, out var tracked) || tracked != creatureSync) return;
+            if(sync == null || !sync.syncData.creatures.TryGetValue(networkId, out var tracked) || tracked != creatureSync) return;
 
-            creatureSync.isSpawning = true;
-            CreatureData creatureData = Catalog.GetData<CreatureData>(creatureSync.creatureType);
-            if(creatureData == null) { // If the client doesnt have the creature, just spawn a HumanMale or HumanFemale (happens when mod is not installed)
-                string creatureId = new System.Random().Next(0, 2) == 1 ? "HumanMale" : "HumanFemale";
-
-                Log.Err(Defines.CLIENT, $"Couldn't spawn enemy {creatureData.id}, please check you mods. Instead {creatureId} is used now.");
-                creatureData = Catalog.GetData<CreatureData>(creatureId);
+            float now = Time.unscaledTime;
+            if(!creatureSync.spawn.IsDue(now)) return;
+            if(creatureSync.isSpawning) {
+                FailSpawn(ref creatureSync.spawn, $"Timed out spawning NPC {creatureSync.creatureType} ({networkId}).");
+                return;
             }
+            if(!LevelInfo.IsInActiveArea(creatureSync.position)) return;
 
-            if(creatureData != null) {
-                Vector3 position = creatureSync.position;
-                float rotationY = creatureSync.rotationY;
+            int attempt = creatureSync.spawn.Begin(now);
+            try {
+                CreatureData creatureData = Catalog.GetData<CreatureData>(creatureSync.creatureType, false);
+                if(creatureData == null) {
+                    string fallbackId = new System.Random().Next(0, 2) == 1 ? "HumanMale" : "HumanFemale";
+                    creatureData = Catalog.GetData<CreatureData>(fallbackId, false);
+                    if(creatureData != null && !creatureSync.spawn.HasFailed)
+                        Log.Warn(Defines.CLIENT, $"Couldn't find NPC {creatureSync.creatureType}. Using {fallbackId}.");
+                }
+                if(creatureData == null) {
+                    FailSpawn(ref creatureSync.spawn, $"Couldn't spawn {creatureSync.creatureType}. #SNHE003");
+                    return;
+                }
 
                 creatureData.containerID = "Empty";
-
-                sync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, callback: (creature) => {
-                    if(ModManager.clientSync != sync ||
-                        !sync.syncData.creatures.TryGetValue(networkId, out var active) || active != creatureSync) {
-                        creature?.Despawn();
-                        return;
-                    }
-
-                    creature.LoadCoroutine(creatureData);
-
-                //ModManager.clientSync.StartCoroutine(creatureData.SpawnCoroutine(position, rotationY, ModManager.instance.transform, pooled: false, result: (creature) => { // Not used anymore as this will call the on spawn event
-                    creatureSync.creature = creature;
-
-                    creature.SetFaction(creatureSync.factionId);
-
-                    creature.maxHealth = creatureSync.maxHealth;
-                    creature.currentHealth = creatureSync.maxHealth;
-
-                    CreatureEquipment.Apply(creature, creatureSync.colors, creatureSync.equipment, creatureSync.ethnicGroup);
-
-                    creature.SetHeight(creatureSync.height);
-                    
-                    creature.transform.position = creatureSync.position;
-                    // Need to do that, otherwise other players creatures are seen as still alive, so waves dont spawn new enemies
-                    //Creature.all.Remove(creature);
-                    //Creature.allActive.Remove(creature);
-                    creature.countTowardsMaxAlive = false;
-
-                    creature.lastInteractionTime = Time.time;
-                    creatureSync.isSpawning = false;
-
-                    creatureSync.StartNetworking();
-
-                    // Stance packets that came in while spawning only got stored
-                    if(creatureSync.networkCreature != null && !creatureSync.networkCreature.IsSending()) {
-                        creature.ApplyStance(creatureSync.stanceId, creatureSync.idlePoseId);
-                    }
-                }));
-            } else {
-                Log.Err(Defines.CLIENT, $"Couldn't spawn {creatureSync.creatureType}. #SNHE003");
+                sync.StartCoroutine(SpawnCreatureReplica(sync, creatureSync, creatureData, attempt));
+            } catch(Exception e) {
+                if(creatureSync.spawn.IsCurrent(attempt))
+                    FailSpawn(ref creatureSync.spawn, $"Couldn't start spawning NPC {creatureSync.creatureType} ({networkId}): {e}");
             }
+        }
+
+        private static IEnumerator SpawnCreatureReplica(ClientSync sync, CreatureNetworkData data, CreatureData prefab, int attempt) {
+            int networkId = data.networkedId;
+            yield return prefab.SpawnCoroutine(data.position, data.rotationY, ModManager.instance.transform, callback: creature => {
+                bool current = data.spawn.IsCurrent(attempt);
+                if(!current || !CanFinishSpawn(sync) ||
+                   !sync.syncData.creatures.TryGetValue(networkId, out var tracked) || tracked != data || data.awaitingDespawn) {
+                    if(current) data.spawn.Complete();
+                    if(creature != data.creature) DiscardSpawn(creature);
+                    return;
+                }
+                if(creature == null) {
+                    FailSpawn(ref data.spawn, $"Spawn returned no NPC for {data.creatureType} ({networkId}).");
+                    return;
+                }
+
+                try {
+                    creature.LoadCoroutine(prefab);
+                    data.creature = creature;
+                    creature.SetFaction(data.factionId);
+                    creature.maxHealth = data.maxHealth;
+                    creature.currentHealth = data.maxHealth;
+                    CreatureEquipment.Apply(creature, data.colors, data.equipment, data.ethnicGroup);
+                    creature.SetHeight(data.height);
+                    creature.transform.position = data.position;
+                    creature.countTowardsMaxAlive = false;
+                    creature.lastInteractionTime = Time.time;
+
+                    var networkCreature = data.StartNetworking();
+                    if(networkCreature != null && !networkCreature.IsSending())
+                        creature.ApplyStance(data.stanceId, data.idlePoseId);
+                    data.spawn.Complete();
+                } catch(Exception e) {
+                    FailSpawn(ref data.spawn, $"Couldn't set up NPC {data.creatureType} ({networkId}): {e}");
+                    DiscardSpawn(creature, () => data.networkCreature?.UnregisterEvents());
+                    data.DetachReplica();
+                }
+            });
+            // The game can finish the coroutine without a callback if the prefab fails or is filtered.
+            if(data.spawn.IsCurrent(attempt))
+                FailSpawn(ref data.spawn, $"Spawn finished without an NPC for {data.creatureType} ({networkId}).");
         }
         #endregion
 
         #region Items
-        internal static void TrySpawnItem(ItemNetworkData itemNetworkData, bool despawn_close_by = true) {
-            if(!ModManager.clientInstance.allowTransmission) return;
-            if(LevelInfo.IsLoading()) return;
-            if(itemNetworkData.clientsideItem != null) return;
-            if(itemNetworkData.isSpawning) return;
-            if(!LevelInfo.IsInActiveArea(itemNetworkData.position)) return;
+        internal static void TrySpawnItem(ItemNetworkData data) {
+            if(ModManager.clientInstance?.allowTransmission != true || LevelInfo.IsLoading()) return;
+            if(data.clientsideItem != null) return;
 
-            itemNetworkData.isSpawning = true;
+            var sync = ModManager.clientSync;
+            int networkId = data.networkedId;
+            if(sync == null || !sync.syncData.items.TryGetValue(networkId, out var tracked) || tracked != data) return;
 
-            bool isMeteor = itemNetworkData.isMagicProjectile && itemNetworkData.dataId == MeteorVisuals.ItemId;
-            ItemData itemData = null;
-            if(isMeteor) {
-                itemData = MeteorVisuals.GetItemData();
-            } else if(itemNetworkData.isMagicProjectile) {
-                SpellCastProjectile spellCastProjectile = Catalog.GetData<SpellData>(itemNetworkData.dataId) as SpellCastProjectile;
-                if(spellCastProjectile != null) {
-                    itemData = spellCastProjectile.projectileData;
-                }
-            } else {
-                itemData = Catalog.GetData<ItemData>(itemNetworkData.dataId);
+            float now = Time.unscaledTime;
+            if(!data.spawn.IsDue(now)) return;
+            if(data.isSpawning) {
+                FailSpawn(ref data.spawn, $"Timed out spawning item {data.dataId} ({networkId}).");
+                return;
             }
+            if(!LevelInfo.IsInActiveArea(data.position)) return;
 
-            
-
-            if(itemData == null && !isMeteor) { // If the client doesnt have the item, just spawn a sword (happens when mod is not installed)
-                string replacement = "";
-
-                replacement = DataReplacementFinder.FindItemReplacement(itemNetworkData.category, itemNetworkData.dataId);
-
-                /*
-                if(Config.itemCategoryReplacement.ContainsKey(itemNetworkData.category)) {
-                    replacement = Config.itemCategoryReplacement[itemNetworkData.category];
+            int attempt = data.spawn.Begin(now);
+            try {
+                bool isMeteor = data.isMagicProjectile && data.dataId == MeteorVisuals.ItemId;
+                ItemData prefab;
+                if(isMeteor) {
+                    prefab = MeteorVisuals.GetItemData();
+                } else if(data.isMagicProjectile) {
+                    prefab = (Catalog.GetData<SpellData>(data.dataId, false) as SpellCastProjectile)?.projectileData;
                 } else {
-                    replacement = Config.itemCategoryReplacement[ItemData.Type.Misc];
+                    prefab = Catalog.GetData<ItemData>(data.dataId, false);
                 }
-                */
-
-                Log.Err(Defines.CLIENT, $"Couldn't spawn {itemNetworkData.dataId}, please check you mods. Instead a {replacement} is used now.");
-                itemData = Catalog.GetData<ItemData>(replacement);
-            }
-
-            if(itemData != null && itemData.prefabLocation != null) {
-                List<Item> unsynced_items = Item.allActive.Where(item => ModManager.clientSync.syncData.items.All(entry => !item.Equals(entry.Value.clientsideItem))).ToList();
-                /*
-                if(despawn_close_by) {
-                    foreach(Item item in unsynced_items) {
-                        if(item.transform.position.DistanceSqr(itemNetworkData.position) < 5f * 5f) {
-                            Dispatcher.Enqueue(() => {
-                                if(item.GetComponent<NetworkItem>() != null) return;
-
-                                try {
-                                    item.Despawn();
-                                } catch(Exception exp) { Log.Err(exp); }
-
-                                ClientSync.PrintAreaStuff("Item 1");
-                            });
-                        }
-                    }
+                if(prefab == null && !isMeteor) {
+                    string fallbackId = DataReplacementFinder.FindItemReplacement(data.category, data.dataId);
+                    prefab = Catalog.GetData<ItemData>(fallbackId, false);
+                    if(prefab?.prefabLocation != null && !data.spawn.HasFailed)
+                        Log.Warn(Defines.CLIENT, $"Couldn't find item {data.dataId}. Using {fallbackId}.");
                 }
-                */
+                if(prefab?.prefabLocation == null) {
+                    FailSpawn(ref data.spawn, $"Couldn't spawn {data.dataId}. #SNHE002 ({networkId})");
+                    return;
+                }
 
-
-                var sync = ModManager.clientSync;
-                itemData.SpawnAsync((item) => {
-                    if(isMeteor) itemNetworkData.isSpawning = false;
-                    if(item == null) return;
-                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
-                        !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
-                        item.Despawn();
+                prefab.SpawnAsync(item => {
+                    bool current = data.spawn.IsCurrent(attempt);
+                    if(!current || !CanFinishSpawn(sync) ||
+                       !sync.syncData.items.TryGetValue(networkId, out var active) || active != data) {
+                        if(current) data.spawn.Complete();
+                        if(item != data.clientsideItem) DiscardSpawn(item);
                         return;
                     }
-                    //if(ModManager.clientSync.syncData.items.ContainsKey(itemSync.networkedId) && ModManager.clientSync.syncData.items[itemSync.networkedId].clientsideItem != item) {
-                    //    item.Despawn();
-                    //    return;
-                    //}
-
-                    itemNetworkData.clientsideItem = item;
-
-                    /*
-                    FieldInfo field = item.GetType()
-                        .GetField("cullingDetectionEnabled", BindingFlags.NonPublic | BindingFlags.Instance);
-                    field.SetValue(item, false);
-
-                    item.UnRegisterArea();
-                    */
-
-                    //item.disallowDespawn = true;
-
-                    Log.Debug(Defines.CLIENT, $"Item {itemNetworkData.dataId} ({itemNetworkData.networkedId}) spawned from server.");
-
-                    itemNetworkData.StartNetworking();
-
-                    //item.lastInteractionTime = Time.time;
-
-                    if(isMeteor) {
-                        // The caster owns the collision. The replica only follows the synced pose.
-                        item.physicBody.isKinematic = true;
-                        item.SetColliders(false, force: true);
-                        item.mainCollisionHandler.active = false;
-                        ItemMagicAreaProjectile meteor = item.GetComponentInChildren<ItemMagicAreaProjectile>(true);
-                        if(meteor != null && !itemNetworkData.meteorImpacted) item.gameObject.AddComponent<MeteorVisuals>().PlayFlight(meteor);
-                    } else if(itemNetworkData.isMagicProjectile) {
-                        ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>();
-                        ItemMagicAreaProjectile areaProjectile = item.GetComponentInChildren<ItemMagicAreaProjectile>();
-                        if(projectile != null || areaProjectile != null) {
-                            if(Catalog.GetData<SpellData>(itemNetworkData.dataId) is SpellCastProjectile spellCastProjectile) {
-                                if(projectile == null) projectile = areaProjectile;
-
-                                projectile.guidance = GuidanceMode.NonGuided;
-                                projectile.homing = false;
-                                projectile.speed = 50f;
-                                projectile.allowDeflect = false;
-                                projectile.imbueEnergyTransfered = spellCastProjectile.projectileImbueEnergyTransferred;
-                                projectile.imbueSpellCastCharge = spellCastProjectile;
-
-                                projectile.Fire(Vector3.one, GetProjectileEffect(spellCastProjectile, itemNetworkData.useFireStaffEffect));
-                            }
-                        }
+                    if(item == null) {
+                        FailSpawn(ref data.spawn, $"Spawn returned no item for {data.dataId} ({networkId}).");
+                        return;
                     }
 
-                    itemNetworkData.isSpawning = false;
+                    try {
+                        data.clientsideItem = item;
+                        data.StartNetworking();
+                        SetupProjectile(data, item, isMeteor);
+                        data.spawn.Complete();
+                        Log.Debug(Defines.CLIENT, $"Item {data.dataId} ({networkId}) spawned from server.");
+                    } catch(Exception e) {
+                        FailSpawn(ref data.spawn, $"Couldn't set up item {data.dataId} ({networkId}): {e}");
+                        DiscardSpawn(item, () => data.networkItem?.UnregisterEvents());
+                        data.DetachReplica();
+                    }
+                }, data.position, Quaternion.Euler(data.rotation), null, false);
+            } catch(Exception e) {
+                if(data.spawn.IsCurrent(attempt))
+                    FailSpawn(ref data.spawn, $"Couldn't start spawning item {data.dataId} ({networkId}): {e}");
+            }
+        }
 
+        private static void SetupProjectile(ItemNetworkData data, Item item, bool isMeteor) {
+            if(isMeteor) {
+                // The caster owns the collision. The replica only follows the synced pose.
+                item.physicBody.isKinematic = true;
+                item.SetColliders(false, force: true);
+                item.mainCollisionHandler.active = false;
+                ItemMagicAreaProjectile meteor = item.GetComponentInChildren<ItemMagicAreaProjectile>(true);
+                if(meteor != null && !data.meteorImpacted) item.gameObject.AddComponent<MeteorVisuals>().PlayFlight(meteor);
+                return;
+            }
+            if(!data.isMagicProjectile) return;
 
-                }, itemNetworkData.position, Quaternion.Euler(itemNetworkData.rotation), null, false);
-            } else {
-                Log.Err(Defines.CLIENT, $"Couldn't spawn {itemNetworkData.dataId}. #SNHE002");
+            ItemMagicProjectile projectile = item.GetComponentInChildren<ItemMagicProjectile>();
+            if(projectile == null) projectile = item.GetComponentInChildren<ItemMagicAreaProjectile>();
+            if(projectile == null || !(Catalog.GetData<SpellData>(data.dataId, false) is SpellCastProjectile spell)) return;
+
+            projectile.guidance = GuidanceMode.NonGuided;
+            projectile.homing = false;
+            projectile.speed = 50f;
+            projectile.allowDeflect = false;
+            projectile.imbueEnergyTransfered = spell.projectileImbueEnergyTransferred;
+            projectile.imbueSpellCastCharge = spell;
+            projectile.Fire(Vector3.one, GetProjectileEffect(spell, data.useFireStaffEffect));
+        }
+
+        private static bool CanFinishSpawn(ClientSync sync) {
+            return ModManager.clientSync == sync && ModManager.clientInstance?.allowTransmission == true && !LevelInfo.IsLoading();
+        }
+
+        private static void FailSpawn(ref ReplicaSpawn spawn, string reason) {
+            if(spawn.Fail(Time.unscaledTime)) Log.Err(Defines.CLIENT, reason);
+        }
+
+        private static void DiscardSpawn(ThunderEntity entity, Action unregister = null) {
+            if(entity == null) return;
+            try {
+                unregister?.Invoke();
+                entity.Despawn();
+            } catch(Exception e) {
+                Log.Err(Defines.CLIENT, $"Couldn't discard a failed replica: {e}");
+                UnityEngine.Object.Destroy(entity.gameObject);
             }
         }
 
