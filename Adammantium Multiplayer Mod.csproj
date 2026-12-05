@@ -253,7 +253,6 @@
     <Compile Include="Network\Packets\Implementation\ItemBowStringPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemHeldStabPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemActivationPacket.cs" />
-    <Compile Include="Network\Packets\Implementation\ItemSlidePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemUnsnapPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemShopStatePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemSnapPacket.cs" />

@@ -561,6 +561,7 @@ namespace AMP.Network.Client {
                 NetworkItem networkItem = ind.networkItem; // Only once, the getter does Unity null checks on every access
                 if(networkItem == null) continue;
                 if(!networkItem.IsSending()) continue;
+                networkItem.SyncSlidingGrips();
 
                 networkItem.SendHeldStab();
                 if(!ind.awaitingPositionOwnership && (networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind))) {
@@ -860,6 +861,14 @@ namespace AMP.Network.Client {
                     ind.UpdateHoldState();
                 }
             }
+        }
+
+        internal void QueueItemGripUpdate(int itemId, ItemHoldingState[] states) {
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != this || !syncData.items.TryGetValue(itemId, out var item)) return;
+                item.holdingStates = states;
+                item.UpdateHoldState();
+            });
         }
 
         /// <summary>
