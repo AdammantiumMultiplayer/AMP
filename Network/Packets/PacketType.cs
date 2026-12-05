@@ -61,6 +61,7 @@
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        FOCUS_GRAVITY_PUSH          = 104,
 
         MOD_LIST                    = 110,
         
