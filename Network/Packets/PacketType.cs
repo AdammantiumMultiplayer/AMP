@@ -65,6 +65,7 @@
         LIGHTNING_STUN              = 105,
 
         MOD_LIST                    = 110,
+        NPC_GRAVITY_PLAYER_PUSH     = 113,
         
         MODERATION_PERMISSION_LEVEL = 120,
         MODERATION_VOTE_KICK,
