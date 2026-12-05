@@ -238,6 +238,7 @@
     <Compile Include="Network\Packets\Implementation\FocusGravityPushPacket.cs" />
     <Compile Include="Network\Packets\Implementation\DalgarianDoorStatePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureAnimationPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\CreatureTargetPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureStancePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureSlicePacket.cs" />
     <Compile Include="Network\Packets\Implementation\LightningStunPacket.cs" />

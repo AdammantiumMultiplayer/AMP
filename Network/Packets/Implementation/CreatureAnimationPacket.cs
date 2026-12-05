@@ -1,6 +1,6 @@
-﻿using AMP.Extension;
+﻿using AMP.Data;
+using AMP.Logging;
 using AMP.Network.Data;
-using AMP.Network.Data.Sync;
 using AMP.Threading;
 using Netamite.Client.Definition;
 using Netamite.Network.Packet;
@@ -14,35 +14,42 @@ namespace AMP.Network.Packets.Implementation {
         [SyncedVar] public string stanceId;
         [SyncedVar] public string attackId;
         [SyncedVar] public float  speedMultiplier;
+        [SyncedVar(true)] public float rotationY;
+        [SyncedVar] public int targetId;
+        [SyncedVar] public int avatarGeneration;
 
         public CreatureAnimationPacket() { }
 
-        public CreatureAnimationPacket(int creatureId, string stanceId, string attackId, float speedMultiplier) {
+        internal CreatureAnimationPacket(int creatureId, string stanceId, string attackId, float speedMultiplier,
+            float rotationY, (int id, int generation) target) {
             this.creatureId      = creatureId;
             this.stanceId        = stanceId;
             this.attackId        = attackId;
             this.speedMultiplier = speedMultiplier;
+            this.rotationY = rotationY;
+            (targetId, avatarGeneration) = target;
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            if(ModManager.clientSync.syncData.creatures.ContainsKey(creatureId)) {
-                CreatureNetworkData cnd = ModManager.clientSync.syncData.creatures[creatureId];
-                if(cnd.creature == null) return true;
-                if(cnd.isSpawning) return true;
-                
-                Dispatcher.Enqueue(() => {
-                    if(cnd.creature == null) return;
-                    cnd.creature.PlayAttack(stanceId, attackId, speedMultiplier);
-                });
-            }
+            var sync = ModManager.clientSync;
+            if(sync == null) return true;
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != sync || !sync.syncData.creatures.TryGetValue(creatureId, out var npc) ||
+                   npc.isSpawning || npc.clientsideId > 0 || npc.networkCreature == null) return;
+                if(npc.networkCreature.PlayRemoteAttack(this))
+                    Log.Debug(Defines.CLIENT, $"NPC {creatureId} melee {attackId} toward {CreatureTargetPacket.Describe(targetId, avatarGeneration)}.");
+            });
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                if(ModManager.serverInstance.creature_owner[creatureId] != client.ClientId) return true;
-
-                server.SendToAllExcept(this, client.ClientId);
+            var session = ModManager.serverInstance;
+            if(session == null || string.IsNullOrEmpty(attackId) || !(speedMultiplier > 0f) ||
+               float.IsInfinity(speedMultiplier) || float.IsNaN(rotationY) || float.IsInfinity(rotationY) ||
+               !session.creatures.TryGetValue(creatureId, out var npc)) return true;
+            lock(npc) {
+                if(session.creature_owner.TryGetValue(creatureId, out int owner) && owner == client.ClientId)
+                    server.SendReliableToAllExcept(this, client.ClientId);
             }
             return true;
         }

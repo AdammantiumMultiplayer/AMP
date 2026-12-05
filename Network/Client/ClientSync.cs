@@ -580,8 +580,9 @@ namespace AMP.Network.Client {
                 if(networkCreature == null) continue;
                 if(!networkCreature.IsSending()) continue;
 
-                // Stance and idle pose only change every few seconds, so just send them when they did
                 if(cnd.creature != null) {
+                    SyncCreatureTarget(cnd);
+                    // Stance and idle pose only change every few seconds, so just send them when they did
                     string stanceId, idlePoseId;
                     cnd.creature.ReadStance(out stanceId, out idlePoseId);
                     if(stanceId != cnd.stanceId || idlePoseId != cnd.idlePoseId) {
@@ -601,6 +602,18 @@ namespace AMP.Network.Client {
                     }
                 }
             }
+        }
+
+        internal void SyncCreatureTarget(CreatureNetworkData npc) {
+            var target = CreatureTargetPacket.Identify(syncData,
+                npc.creature.isKilled ? null : npc.creature.brain?.currentTarget);
+            bool changed = target != npc.combatTarget;
+            if(!changed && npc.sentCombatTarget) return;
+            npc.combatTarget = target;
+            npc.sentCombatTarget = true;
+            new CreatureTargetPacket(npc).SendToServerReliable();
+            if(changed)
+                Log.Debug(Defines.CLIENT, $"NPC {npc.networkedId} combat target: {CreatureTargetPacket.Describe(target.id, target.generation)}.");
         }
 
         internal void SendMovedEntities() {
@@ -713,9 +726,6 @@ namespace AMP.Network.Client {
             if(Player.currentCreature != null && Player.currentCreature == creature) yield break;
             #endregion
 
-            // Check if the creature aims for the player
-            bool isPlayerTheTarget = creature.brain.currentTarget == null ? false : creature.brain.currentTarget == Player.currentCreature;
-
             string creatureEthnicGroup = "";
             if(creature.currentEthnicGroup != null)
                 creatureEthnicGroup = creature.currentEthnicGroup.id;
@@ -724,8 +734,6 @@ namespace AMP.Network.Client {
             CreatureNetworkData cnd = new CreatureNetworkData() {
                 creature = creature,
                 clientsideId = currentCreatureId,
-
-                clientTarget = isPlayerTheTarget ? ModManager.clientInstance.netclient.ClientId : 0, // If the player is the target, let the server know it
 
                 creatureType = creature.creatureId,
                 containerID = (creature.container != null ? creature.container.containerID : ""),

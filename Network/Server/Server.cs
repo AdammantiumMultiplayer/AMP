@@ -224,6 +224,10 @@ namespace AMP.Network.Server {
             // Send all spawned creatures to the client
             foreach(KeyValuePair<int, CreatureNetworkData> entry in creatures.ToArray()) {
                 netamiteServer.SendTo(client, new CreatureSpawnPacket(entry.Value));
+                lock(entry.Value) {
+                    if(entry.Value.combatTarget.id > 0)
+                        netamiteServer.SendReliableTo(client, new CreatureTargetPacket(entry.Value));
+                }
                 if(!string.IsNullOrEmpty(entry.Value.stanceId)) {
                     netamiteServer.SendTo(client, new CreatureStancePacket(entry.Value));
                 }

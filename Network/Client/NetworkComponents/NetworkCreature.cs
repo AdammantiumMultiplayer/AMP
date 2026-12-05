@@ -28,6 +28,8 @@ namespace AMP.Network.Client.NetworkComponents {
         internal RagdollPart.Type[] disabled_parts = new RagdollPart.Type[0];
         
         internal bool slowmo = false;
+        private (int id, int generation)? remoteAttackTarget;
+        private Transform combatLookTarget;
         private float reportedLightningStunExpiry;
 
         internal void Init(CreatureNetworkData creatureNetworkData) {
@@ -84,7 +86,10 @@ namespace AMP.Network.Client.NetworkComponents {
             if(IsSending()) return;
             
             // Before the checks below, the animation should keep up even if no packets came in for a while (standing still)
-            if(!(this is NetworkPlayerCreature)) creature.UpdateStance();
+            if(!(this is NetworkPlayerCreature)) {
+                creature.UpdateStance();
+                UpdateCombatLook();
+            }
 
             //Log.Debug(creature.lastInteractionTime + " / " + Time.time);
             if(creature.lastInteractionTime < Time.time - (Config.NET_COMP_DISABLE_DELAY / 1000f)) return;
@@ -133,6 +138,42 @@ namespace AMP.Network.Client.NetworkComponents {
             creature.locomotion.velocity = positionVelocity;
         }
         
+        internal bool PlayRemoteAttack(CreatureAnimationPacket attack) {
+            if(creature == null || !creature.initialized || creature.isKilled) return false;
+            if(!creature.PlayAttack(attack.stanceId, attack.attackId, attack.speedMultiplier, ClearAttackTarget)) return false;
+            remoteAttackTarget = (attack.targetId, attack.avatarGeneration);
+            if(ragdollPositions == null) {
+                // The wind-up can arrive ahead of the unreliable turn update.
+                creature.transform.eulerAngles = new Vector3(0f, attack.rotationY, 0f);
+                UpdateCombatLook();
+            }
+            return true;
+        }
+
+        private void ClearAttackTarget() {
+            remoteAttackTarget = null;
+        }
+
+        private void UpdateCombatLook() {
+            var sync = ModManager.clientSync;
+            if(sync == null || creatureNetworkData == null || !creature.initialized) return;
+            Transform eyes = null;
+            if(!creature.isKilled && !creature.ragdoll.standingUp && ragdollPositions == null) {
+                var target = CreatureTargetPacket.Resolve(sync.syncData, remoteAttackTarget ?? creatureNetworkData.combatTarget);
+                if(target != null && target != creature) eyes = target.centerEyes;
+            }
+            if(ReferenceEquals(combatLookTarget, eyes)) return;
+
+            var look = creature.brain?.instance?.GetModule<BrainModuleLookAt>(false);
+            if(look == null) return;
+            if(eyes != null) {
+                look.SetLookAt(eyes, bodyBehaviour: BrainModuleLookAt.BodyBehaviour.None);
+            } else {
+                look.StopLookAt();
+            }
+            combatLookTarget = eyes;
+        }
+
         // Parts that get driven with physics in FixedUpdate instead of being placed (arms of other players), null if there are none
         protected HashSet<RagdollPart> physicsParts = null;
 
@@ -524,7 +565,9 @@ namespace AMP.Network.Client.NetworkComponents {
                 enableSelfDamage = false;
             }
 
+            combatLookTarget = null;
             if(enableBrain) {
+                ClearAttackTarget();
                 creature.brain?.instance?.Start();
             } else {
                 creature.brain?.instance?.Stop();
