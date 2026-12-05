@@ -62,6 +62,7 @@
         MAGIC_CHARGE,
         METEOR_IMPACT,
         FOCUS_GRAVITY_PUSH          = 104,
+        LIGHTNING_STUN              = 105,
 
         MOD_LIST                    = 110,
         
