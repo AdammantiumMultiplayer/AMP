@@ -8,7 +8,7 @@ using Netamite.Client.Definition;
 using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
 using Netamite.Server.Definition;
-using System;
+using System.Diagnostics;
 
 namespace AMP.Network.Packets.Implementation {
     [PacketDefinition((byte) PacketType.CREATURE_HEALTH_CHANGE)]
@@ -35,30 +35,26 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                CreatureNetworkData cnd = ModManager.serverInstance.creatures[creatureId];
-
+            var session = ModManager.serverInstance;
+            if(!session.creatures.TryGetValue(creatureId, out var creature)) return true;
+            lock(creature) {
+                if(!session.creatures.TryGetValue(creatureId, out var current) || current != creature) return true;
                 if(change < 0) {
-                    cnd.lastDamager = client;
-                    ServerEvents.InvokeOnCreatureDamaged(cnd, change, client);
+                    creature.lastDamager = client;
+                    ServerEvents.InvokeOnCreatureDamaged(creature, change, client);
                 }
 
-                if(cnd.Apply(this)) {
-                    ServerEvents.InvokeOnCreatureKilled(cnd, client);
-                }
-
-                // If the damage the player did is more than 5% (REQUIRED_DAMAGE_FOR_CREATURE_TRANSFER) of the max health,
-                // then change the npc to that players authority
-                //Log.Warn(Math.Abs(change) + " > " + (cnd.maxHealth * Config.REQUIRED_DAMAGE_FOR_CREATURE_TRANSFER));
-                if(Math.Abs(change) > cnd.maxHealth * Config.REQUIRED_DAMAGE_FOR_CREATURE_TRANSFER) {
-                    if(ModManager.serverInstance.creature_owner[creatureId] != client.ClientId) {
-                        ModManager.serverInstance.UpdateCreatureOwner(cnd, client);
-                    }
-                }
-
-                if(cnd.health < 0) cnd.health = -1;
-
+                if(creature.Apply(this)) ServerEvents.InvokeOnCreatureKilled(creature, client);
+                if(creature.health < 0) creature.health = -1;
                 server.SendToAllExcept(this, client.ClientId);
+
+                if(creature.health > 0 && !creature.staticOwner &&
+                   change < -creature.maxHealth * Config.REQUIRED_DAMAGE_FOR_CREATURE_TRANSFER &&
+                   session.creature_owner.TryGetValue(creatureId, out int owner) && owner != client.ClientId &&
+                   (creature.lastOwnershipTransfer == 0 ||
+                    Stopwatch.GetTimestamp() - creature.lastOwnershipTransfer >= Config.CREATURE_DAMAGE_TRANSFER_COOLDOWN * Stopwatch.Frequency)) {
+                    session.UpdateCreatureOwner(creature, client);
+                }
             }
             return true;
         }

@@ -275,10 +275,10 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
 		internal void UnregisterEvents() {
+			if(itemNetworkData?.clientsideItem != null) itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			UnregisterActivation();
 			if(!registeredEvents) return;
 
-			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent -= Item_OnTelekinesisGrabEvent;
 
 			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
@@ -328,7 +328,7 @@ namespace AMP.Network.Client.NetworkComponents {
             if(IsSending()) return;
             
             new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-            itemNetworkData.SetOwnership(true);
+            itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
         }
 
 		// Racks and statues in the level, the holders of creatures and items have their own events (see NetworkCreature)
@@ -389,7 +389,7 @@ namespace AMP.Network.Client.NetworkComponents {
             
             if(!IsSending()) {
                 new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-                itemNetworkData.SetOwnership(true);
+                itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
             }
             
             hasSendedFirstTime = true;
