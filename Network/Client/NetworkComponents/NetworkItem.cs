@@ -275,10 +275,10 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
 		internal void UnregisterEvents() {
+			if(itemNetworkData?.clientsideItem != null) itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			UnregisterActivation();
 			if(!registeredEvents) return;
 
-			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent -= Item_OnTelekinesisGrabEvent;
 
 			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {

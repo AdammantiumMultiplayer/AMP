@@ -67,7 +67,8 @@ namespace AMP.Network.Data.Sync {
 
         // Item is for sale in the shop (owned by the shopkeeper), see ApplyShopState
         internal bool forSale = false;
-        internal bool isSpawning = false;
+        internal ReplicaSpawn spawn;
+        internal bool isSpawning => spawn.InProgress;
 
         internal long lastPositionTimestamp = 0;
         internal bool awaitingPositionOwnership;
@@ -148,6 +149,11 @@ namespace AMP.Network.Data.Sync {
             if(networkItem != null) {
                 networkItem.UpdateIfNeeded();
             }
+        }
+
+        internal void DetachReplica() {
+            clientsideItem = null;
+            _networkItem = null;
         }
 
         internal void DespawnLocally() {

@@ -353,17 +353,14 @@ namespace AMP.Network.Client {
         /// Tries to spawn or respawn items that are on the server but not in the clients game world
         /// </summary>
         internal IEnumerator TryRespawningItems() {
-            // Plain fields first, the item checks go through the engine and only need to run for what is left
-            List<ItemNetworkData> unspawned_items = syncData.items.Values.Where(ind => !ind.isSpawning
-                                                                                    && ind.clientsideId <= 0
-                                                                                    && (ind.clientsideItem == null || !ind.clientsideItem.enabled)
-                                                                               ).ToList();
-
-            foreach(ItemNetworkData ind in unspawned_items) {
+            foreach(ItemNetworkData ind in syncData.items.Values) {
+                if(ind.networkedId <= 0 || !ind.spawn.IsDue(Time.unscaledTime)) continue;
+                if(ind.clientsideId > 0 && !ind.isSpawning && !ind.spawn.HasFailed) continue;
+                if(ind.clientsideItem != null && ind.clientsideItem.enabled) continue;
                 SyncHeartbeat();
-                ind.clientsideItem = null;
+                ind.DetachReplica();
                 
-                Spawner.TrySpawnItem(ind, false);
+                Spawner.TrySpawnItem(ind);
 
                 yield return new WaitForSecondsRealtime(Config.LONG_WAIT_DELAY);
             }
@@ -414,15 +411,10 @@ namespace AMP.Network.Client {
         /// Tries to spawn or respawn creatures that are on the server but not in the clients game world
         /// </summary>
         internal IEnumerator TryRespawningCreatures() {
-            List<CreatureNetworkData> unspawned_creatures = syncData.creatures.Values.Where(cnd => !cnd.isSpawning
-                                                                                                && cnd.networkedId > 0
-                                                                                                && !cnd.awaitingDespawn
-                                                                                                && (cnd.creature == null/* || !cnd.creature.enabled*/)
-                                                                                           ).ToList();
-            
-            foreach(CreatureNetworkData cnd in unspawned_creatures) {
+            foreach(CreatureNetworkData cnd in syncData.creatures.Values) {
+                if(cnd.networkedId <= 0 || cnd.awaitingDespawn || !cnd.spawn.IsDue(Time.unscaledTime) || cnd.creature != null) continue;
                 SyncHeartbeat();
-                cnd.creature = null;
+                cnd.DetachReplica();
 
                 Spawner.TrySpawnCreature(cnd);
 
@@ -747,7 +739,6 @@ namespace AMP.Network.Client {
 
                 ethnicGroup = creatureEthnicGroup,
 
-                isSpawning = false,
             };
             cnd.UpdatePositionFromCreature();
 
