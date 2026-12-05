@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -29,9 +30,13 @@ namespace AMP.Network.Client.NetworkComponents {
         internal bool slowmo = false;
         private (int id, int generation)? remoteAttackTarget;
         private Transform combatLookTarget;
+        private float reportedLightningStunExpiry;
 
         internal void Init(CreatureNetworkData creatureNetworkData) {
-            if(this.creatureNetworkData != creatureNetworkData) registeredEvents = false;
+            if(this.creatureNetworkData != creatureNetworkData) {
+                registeredEvents = false;
+                reportedLightningStunExpiry = 0f;
+            }
             this.creatureNetworkData = creatureNetworkData;
 
             targetPos = this.creatureNetworkData.position;
@@ -72,6 +77,7 @@ namespace AMP.Network.Client.NetworkComponents {
             if(IsSending()) {
                 CheckForMagic();
             } else {
+                LightningStunSync.Report(creatureNetworkData, ref reportedLightningStunExpiry);
                 DriveRagdollPhysics();
             }
         }
@@ -294,12 +300,12 @@ namespace AMP.Network.Client.NetworkComponents {
         }
         
         internal void UnregisterEvents() {
+            if(creature != null) creature.OnDespawnEvent -= Creature_OnDespawnEvent;
             if(!registeredEvents) return;
             
             creature.OnDamageEvent -= Creature_OnDamageEvent;
             creature.OnHealEvent -= Creature_OnHealEvent;
             creature.OnKillEvent -= Creature_OnKillEvent;
-            creature.OnDespawnEvent -= Creature_OnDespawnEvent;
             creature.OnHeightChanged -= Creature_OnHeightChanged;
             
             creature.ragdoll.OnSliceEvent -= Ragdoll_OnSliceEvent;

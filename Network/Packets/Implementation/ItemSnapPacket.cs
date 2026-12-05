@@ -2,7 +2,6 @@
 using AMP.Logging;
 using AMP.Network.Data;
 using AMP.Network.Data.Sync;
-using AMP.Threading;
 using Netamite.Client.Definition;
 using Netamite.Network.Packet;
 using Netamite.Network.Packet.Attributes;
@@ -29,25 +28,22 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessClient(NetamiteClient client) {
-            Dispatcher.Enqueue(() => {
-                if(ModManager.clientSync.syncData.items.ContainsKey(itemId)) {
-                    ItemNetworkData ind = ModManager.clientSync.syncData.items[itemId];
-                    
-                    ind.Apply(this);
-                    ind.UpdateHoldState();
-                }
-            });
+            ModManager.clientSync?.QueueItemGripUpdate(itemId, itemHoldingStates);
             return true;
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(itemId > 0 && ModManager.serverInstance.items.ContainsKey(itemId)) {
-                ItemNetworkData ind = ModManager.serverInstance.items[itemId];
-
-                ind.Apply(this);
-
-                Log.Debug(Defines.SERVER, $"Snapped item {ind.dataId} to {ind.holdingStatesInfo}.");
-                server.SendToAllExcept(this, client.ClientId);
+            if(itemHoldingStates == null || itemHoldingStates.Length == 0) return true;
+            foreach(var state in itemHoldingStates) {
+                if(state == null || float.IsNaN(state.axisPosition) || float.IsInfinity(state.axisPosition)) return true;
+            }
+            var session = ModManager.serverInstance;
+            if(!session.items.TryGetValue(itemId, out var item)) return true;
+            lock(item) {
+                if(!session.item_owner.TryGetValue(itemId, out int owner) || owner != client.ClientId) return true;
+                item.Apply(this);
+                Log.Debug(Defines.SERVER, $"Snapped item {item.dataId} to {item.holdingStatesInfo}.");
+                server.SendReliableToAllExcept(this, client.ClientId);
             }
             return true;
         }

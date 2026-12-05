@@ -146,30 +146,30 @@ namespace AMP.Network.Packets.Implementation {
                 ind.Apply(this);
 
                 ClientSync sync = ModManager.clientSync;
-                // A despawn can arrive before the main thread handles the spawn.
+                // A projectile can despawn before the main thread handles its spawn.
                 if(ind.isMagicProjectile && !sync.syncData.items.TryAdd(ind.networkedId, ind)) return true;
                 Dispatcher.Enqueue(() => {
                     if(ModManager.clientSync != sync) return;
                     if(ind.isMagicProjectile) {
-                        if(sync.syncData.items.TryGetValue(ind.networkedId, out ItemNetworkData current) && current == ind) {
+                        if(sync.syncData.items.TryGetValue(ind.networkedId, out var active) && active == ind)
                             Spawner.TrySpawnItem(ind);
-                        }
                         return;
                     }
 
                     ThunderRoad.Item item_found = SyncFunc.DoesItemAlreadyExist(ind, ThunderRoad.Item.allActive);
 
                     if(item_found == null) {
-                        Spawner.TrySpawnItem(ind);
+                        if(sync.syncData.items.TryAdd(ind.networkedId, ind)) Spawner.TrySpawnItem(ind);
                     } else {
+                        if(sync.syncData.items.ContainsKey(ind.networkedId)) return;
                         ind.clientsideItem = item_found;
                         //item_found.disallowDespawn = true;
 
                         Log.Debug(Defines.CLIENT, $"Item {ind.dataId} ({ind.networkedId}) matched with server.");
 
                         ind.StartNetworking();
+                        sync.syncData.items.TryAdd(ind.networkedId, ind);
                     }
-                    sync.syncData.items.TryAdd(ind.networkedId, ind);
                 });
             }
             return true;

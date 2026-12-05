@@ -12,6 +12,7 @@ namespace AMP.Network.Data {
         [SyncedVar] public byte orientationIndex = 0;
         [SyncedVar] public Side holdingSide;
         [SyncedVar] public ItemHolderType holderType;
+        [SyncedVar(true)] public float axisPosition;
 
         public ItemHoldingState() { }
 
@@ -44,7 +45,8 @@ namespace AMP.Network.Data {
                     && this.holdingIndex    == other.holdingIndex
                     && this.orientationIndex == other.orientationIndex
                     && this.holdingSide     == other.holdingSide
-                    && this.holderType      == other.holderType;
+                    && this.holderType      == other.holderType
+                    && this.axisPosition    == other.axisPosition;
             }
             return false;
         }
@@ -52,15 +54,8 @@ namespace AMP.Network.Data {
         public static bool Equals(ItemHoldingState[] list1, ItemHoldingState[] list2) {
             if(list1.Length != list2.Length) return false;
 
-            foreach(ItemHoldingState item1 in list1) {
-                bool has_match = false;
-                foreach(ItemHoldingState item2 in list2) {
-                    if(item1.Equals(item2)) { 
-                        has_match = true;
-                        break;
-                    }
-                }
-                if(!has_match) return false;
+            for(int i = 0; i < list1.Length; i++) {
+                if(!list1[i].Equals(list2[i])) return false;
             }
 
             return true;
@@ -74,6 +69,7 @@ namespace AMP.Network.Data {
             hashCode = hashCode * -1521134295 + orientationIndex.GetHashCode();
             hashCode = hashCode * -1521134295 + holdingSide.GetHashCode();
             hashCode = hashCode * -1521134295 + holderType.GetHashCode();
+            hashCode = hashCode * -1521134295 + axisPosition.GetHashCode();
             return hashCode;
         }
     }

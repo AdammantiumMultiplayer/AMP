@@ -173,6 +173,9 @@
     <Compile Include="GameInteraction\Components\PaperUI.cs" />
     <Compile Include="GameInteraction\Components\TextDisplay.cs" />
     <Compile Include="GameInteraction\CrystalHuntSync.cs" />
+    <Compile Include="GameInteraction\LivingAvatarProtection.cs" />
+    <Compile Include="GameInteraction\FocusGravitySync.cs" />
+    <Compile Include="GameInteraction\DalgarianDoorSync.cs" />
     <Compile Include="GameInteraction\HealthbarObject.cs" />
     <Compile Include="GameInteraction\PlayerEquipment.cs" />
     <Compile Include="GameInteraction\LevelFunc.cs" />
@@ -187,6 +190,8 @@
     <Compile Include="Discord\Lib\StorageManager.cs" />
     <Compile Include="Discord\Lib\StoreManager.cs" />
     <Compile Include="EventHandler.cs" />
+    <Compile Include="GameInteraction\NpcGravityThrowSync.cs" />
+    <Compile Include="Network\Packets\Implementation\NpcGravityPlayerPushPacket.cs" />
     <Compile Include="Export\LevelLayoutExporter.cs" />
     <Compile Include="Extension\ComponentExtension.cs" />
     <Compile Include="Extension\CreatureExtension.cs" />
@@ -230,10 +235,13 @@
     <Compile Include="Network\Packets\Implementation\BookAvailabilityPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ChangeFactionPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CrystalHuntSyncPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\FocusGravityPushPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\DalgarianDoorStatePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureAnimationPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureTargetPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureStancePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureSlicePacket.cs" />
+    <Compile Include="Network\Packets\Implementation\LightningStunPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureHealthChangePacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreatureHealthSetPacket.cs" />
     <Compile Include="Network\Packets\Implementation\CreaturePositionPacket.cs" />
@@ -249,7 +257,6 @@
     <Compile Include="Network\Packets\Implementation\ItemBowStringPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemHeldStabPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemActivationPacket.cs" />
-    <Compile Include="Network\Packets\Implementation\ItemSlidePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemUnsnapPacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemShopStatePacket.cs" />
     <Compile Include="Network\Packets\Implementation\ItemSnapPacket.cs" />
@@ -298,6 +305,7 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <Compile Include="GameInteraction\RemoteSpellMerge.cs" />
+    <Compile Include="GameInteraction\LightningStunSync.cs" />
     <Compile Include="GameInteraction\Spawner.cs" />
     <Compile Include="GameInteraction\MeteorVisuals.cs" />
     <Compile Include="Security\Encryption.cs" />

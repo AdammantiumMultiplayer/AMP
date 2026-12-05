@@ -5,6 +5,38 @@ using System.Threading;
 using UnityEngine;
 
 namespace AMP.Network.Data.Sync {
+    internal struct ReplicaSpawn {
+        private const float Timeout = 15f;
+        private const float RetryDelay = 5f;
+
+        private int request;
+        private float deadline;
+        private float retryAt;
+
+        internal bool InProgress => deadline > 0f;
+        internal bool HasFailed => retryAt > 0f;
+
+        internal bool IsDue(float now) => now >= (InProgress ? deadline : retryAt);
+        internal bool IsCurrent(int attempt) => InProgress && request == attempt;
+
+        internal int Begin(float now) {
+            deadline = now + Timeout;
+            return ++request;
+        }
+
+        internal bool Fail(float now) {
+            bool firstFailure = !HasFailed;
+            deadline = 0f;
+            retryAt = now + RetryDelay;
+            return firstFailure;
+        }
+
+        internal void Complete() {
+            deadline = 0f;
+            retryAt = 0f;
+        }
+    }
+
     public class NetworkData {
 
         public long dataTimestamp = 0;

@@ -1,5 +1,7 @@
 ﻿using AMP.Data;
+using AMP.Datatypes;
 using AMP.Events;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Data;
 using AMP.Network.Data.Sync;
@@ -11,6 +13,7 @@ using Netamite.Server.Definition;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +31,7 @@ namespace AMP.Network.Server {
         public string currentLevel = null;
         public string currentMode = null;
         public Dictionary<string, string> currentOptions = new Dictionary<string, string>();
+        private readonly Dictionary<string, DalgarianDoorStatePacket> dalgarianDoors = new Dictionary<string, DalgarianDoorStatePacket>();
 
         private int currentItemId = 1;
         public int CurrentItemId {
@@ -241,7 +245,25 @@ namespace AMP.Network.Server {
                 }
             }
 
-            netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
+            lock(dalgarianDoors) {
+                foreach(var state in dalgarianDoors.Values) netamiteServer.SendTo(client, state);
+                netamiteServer.SendTo(client, new AllowTransmissionPacket(true));
+            }
+        }
+
+        internal void UpdateDalgarianDoor(DalgarianDoorStatePacket state) {
+            lock(dalgarianDoors) {
+                if(!string.Equals(currentLevel, DalgarianDoorSync.LevelId, StringComparison.OrdinalIgnoreCase) ||
+                   !currentOptions.TryGetValue(ThunderRoad.LevelOption.Seed.ToString(), out var seed) ||
+                   !int.TryParse(seed, out int currentSeed) || state.seed != currentSeed) return;
+
+                if(dalgarianDoors.TryGetValue(state.doorId, out var previous)) {
+                    if(previous.open == state.open) return;
+                } else if(dalgarianDoors.Count >= 256) return;
+
+                dalgarianDoors[state.doorId] = state;
+                netamiteServer.SendToAll(state);
+            }
         }
 
         private void ProcessPacket(ClientInformation client, NetPacket p) {
@@ -302,15 +324,17 @@ namespace AMP.Network.Server {
             if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
 
             creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
-            
+            if(oldOwnerId > 0 && oldOwnerId != newOwner.ClientId)
+                creatureNetworkData.lastOwnershipTransfer = Stopwatch.GetTimestamp();
+
             creatureNetworkData.staticOwner = staticOwner;
 
             netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner));
             netamiteServer.SendToAllExcept(new CreatureOwnerPacket(creatureNetworkData.networkedId, false, staticOwner), newOwner.ClientId);
 
-            List<ItemNetworkData> holdingItems = items.Values.Where(ind => ind.holdingStates != null && ind.holdingStates.Where(state => state.holderNetworkId == creatureNetworkData.networkedId).Count() > 0).ToList();
+            List<ItemNetworkData> holdingItems = items.Values.Where(item => item.holdingStates?.Any(state =>
+                state?.holderType == ItemHolderType.CREATURE && state.holderNetworkId == creatureNetworkData.networkedId) == true).ToList();
             foreach(ItemNetworkData item in holdingItems) {
-                //if(item.holderType == ItemHolderType.PLAYER) continue; // Don't transfer items that are held by a player // TODO: Check if needed
                 UpdateItemOwner(item, newOwner);
             }
 
@@ -327,6 +351,7 @@ namespace AMP.Network.Server {
         }
 
         internal void ClearItemsAndCreatures() {
+            lock(dalgarianDoors) { dalgarianDoors.Clear(); }
             lock(creatures) { creatures.Clear(); }
             lock(creature_owner) { creature_owner.Clear(); }
             lock(items) { items.Clear(); }
@@ -372,6 +397,7 @@ namespace AMP.Network.Server {
                                     lock(creature) {
                                         if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         creature_owner[entry.Key] = migrateUser.ClientId;
+                                        creature.lastOwnershipTransfer = Stopwatch.GetTimestamp();
                                         netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
                                     }
                                 }
