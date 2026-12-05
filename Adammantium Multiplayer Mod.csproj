@@ -299,6 +299,9 @@
     <Compile Include="GameInteraction\RemoteSpellMerge.cs" />
     <Compile Include="GameInteraction\Spawner.cs" />
     <Compile Include="GameInteraction\MeteorVisuals.cs" />
+    <Compile Include="GameInteraction\NpcFireball.cs" />
+    <Compile Include="Network\Packets\Implementation\NpcFireballSpawnPacket.cs" />
+    <Compile Include="Network\Packets\Implementation\NpcFireballImpactPacket.cs" />
     <Compile Include="Security\Encryption.cs" />
     <Compile Include="Security\ModChecker.cs" />
     <Compile Include="SupportFunctions\Clipboard.cs" />

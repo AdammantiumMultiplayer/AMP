@@ -346,6 +346,10 @@ namespace AMP.Network.Server {
                                 if(items.TryGetValue(entry.Key, out ItemNetworkData item)) {
                                     lock(item) {
                                         if(!item_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
+                                        if(item.npcFireballCasterId > 0) {
+                                            new ItemDespawnPacket(entry.Key).ProcessServer(netamiteServer, client);
+                                            continue;
+                                        }
                                         item_owner[entry.Key] = migrateUser.ClientId;
                                         ClearHeldStab(item);
                                         ClearEmbeddedStab(item);

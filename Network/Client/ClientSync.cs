@@ -857,6 +857,7 @@ namespace AMP.Network.Client {
                 localProjectiles.Add(item, itemSync);
             }
 
+            if(projectile != null) NpcFireball.Register(itemSync);
             ItemSpawnPacket.Create(itemSync, projectile).SendToServerReliable();
         }
 

@@ -242,6 +242,11 @@ namespace AMP.GameInteraction {
             itemNetworkData.isSpawning = true;
 
             bool isMeteor = itemNetworkData.isMagicProjectile && itemNetworkData.dataId == MeteorVisuals.ItemId;
+            bool isNpcFireball = itemNetworkData.npcFireballCasterId > 0;
+            if(isNpcFireball && itemNetworkData.npcFireballImpacted) {
+                itemNetworkData.isSpawning = false;
+                return;
+            }
             ItemData itemData = null;
             if(isMeteor) {
                 itemData = MeteorVisuals.GetItemData();
@@ -256,7 +261,7 @@ namespace AMP.GameInteraction {
 
             
 
-            if(itemData == null && !isMeteor) { // If the client doesnt have the item, just spawn a sword (happens when mod is not installed)
+            if(itemData == null && !isMeteor && !isNpcFireball) { // If the client doesnt have the item, just spawn a sword (happens when mod is not installed)
                 string replacement = "";
 
                 replacement = DataReplacementFinder.FindItemReplacement(itemNetworkData.category, itemNetworkData.dataId);
@@ -296,9 +301,9 @@ namespace AMP.GameInteraction {
 
                 var sync = ModManager.clientSync;
                 itemData.SpawnAsync((item) => {
-                    if(isMeteor) itemNetworkData.isSpawning = false;
+                    if(isMeteor || isNpcFireball) itemNetworkData.isSpawning = false;
                     if(item == null) return;
-                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync ||
+                    if(itemNetworkData.isMagicProjectile && (ModManager.clientSync != sync || itemNetworkData.npcFireballImpacted ||
                         !sync.syncData.items.TryGetValue(itemNetworkData.networkedId, out ItemNetworkData current) || current != itemNetworkData)) {
                         item.Despawn();
                         return;
@@ -326,7 +331,9 @@ namespace AMP.GameInteraction {
 
                     //item.lastInteractionTime = Time.time;
 
-                    if(isMeteor) {
+                    if(isNpcFireball) {
+                        item.gameObject.GetElseAddComponent<NpcFireball>().PlayFlight(item);
+                    } else if(isMeteor) {
                         // The caster owns the collision. The replica only follows the synced pose.
                         item.physicBody.isKinematic = true;
                         item.SetColliders(false, force: true);
@@ -357,6 +364,7 @@ namespace AMP.GameInteraction {
 
                 }, itemNetworkData.position, Quaternion.Euler(itemNetworkData.rotation), null, false);
             } else {
+                if(isNpcFireball) itemNetworkData.isSpawning = false;
                 Log.Err(Defines.CLIENT, $"Couldn't spawn {itemNetworkData.dataId}. #SNHE002");
             }
         }

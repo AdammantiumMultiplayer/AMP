@@ -1,6 +1,7 @@
 ﻿using AMP.Data;
 using AMP.Datatypes;
 using AMP.Extension;
+using AMP.GameInteraction;
 using AMP.Logging;
 using AMP.Network.Client.NetworkComponents.Parts;
 using AMP.Network.Data.Sync;
@@ -688,6 +689,8 @@ namespace AMP.Network.Client.NetworkComponents {
         internal void OnSpellUsed(string spellId, Side side) {
             if(!IsSending()) return;
             if(spellId == null || spellId.Length == 0) return;
+
+            if(spellId == NpcFireball.SpellId) NpcFireball.Watch(creature, side, creatureNetworkData);
 
             if(currentActiveSpells.ContainsKey(side)) {
                 if(currentActiveSpells[side].magicId.Equals(spellId)) {

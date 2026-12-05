@@ -33,8 +33,9 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(itemId > 0 && ModManager.serverInstance.items.ContainsKey(itemId)) {
-                ModManager.serverInstance.UpdateItemOwner(ModManager.serverInstance.items[itemId], client);
+            if(itemId > 0 && ModManager.serverInstance.items.TryGetValue(itemId, out var item) &&
+               item.npcFireballCasterId == 0) {
+                ModManager.serverInstance.UpdateItemOwner(item, client);
             }
             return true;
         }

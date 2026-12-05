@@ -451,6 +451,7 @@ namespace AMP.Network.Client.NetworkComponents {
 
             // Reset replica health even when this hit won't be sent.
             creature.currentHealth = creature.maxHealth;
+            if(NpcFireball.RecordPlayerHit(collisionInstance, playerNetworkData.clientId, avatarGeneration)) return;
             if(collisionInstance.IsDoneByRemotePlayerSpell()) return; // The caster reports the hit
             //if(!collisionInstance.IsDoneByPlayer()) return; // Damage is not caused by the local player, so no need to mess with the other clients health
             if (collisionInstance.IsDoneByCreature(creature)) { Log.Warn(Defines.AMP, "SelfDamage"); return; } // If the damage is done by the creature itself, ignore it
