@@ -21,7 +21,7 @@
         ITEM_SNAPPING_UNSNAP,
         ITEM_IMBUE,
         ITEM_BREAK,
-        ITEM_SLIDE,
+        ITEM_SLIDE, // Reserved for the old slide packet.
         ITEM_BOW_STRING,
         ITEM_PENETRATION            =  30,
         ITEM_HELD_STAB              =  31,
@@ -55,11 +55,14 @@
         ENTITY_SPAWN                =  70,
         ENTITY_STATE,
         ENTITY_POSITION,
+        DALGARIAN_DOOR_STATE        =  74,
 
 
         MAGIC_SET                   = 100,
         MAGIC_CHARGE,
         METEOR_IMPACT,
+        FOCUS_GRAVITY_PUSH          = 104,
+        LIGHTNING_STUN              = 105,
 
         MOD_LIST                    = 110,
         

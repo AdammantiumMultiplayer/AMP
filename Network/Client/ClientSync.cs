@@ -27,6 +27,7 @@ using Item = ThunderRoad.Item;
 namespace AMP.Network.Client {
     internal class ClientSync : MonoBehaviour {
         internal SyncData syncData = new SyncData();
+        internal readonly DalgarianDoorSync dalgarianDoors = new DalgarianDoorSync();
         private readonly ConditionalWeakTable<Item, ItemNetworkData> localProjectiles = new ConditionalWeakTable<Item, ItemNetworkData>();
 
         private CancellationTokenSource threadCancel = new CancellationTokenSource();
@@ -65,7 +66,7 @@ namespace AMP.Network.Client {
         float time = 0f;
         void Update() {
             if(ModManager.clientInstance.netclient.ClientId <= 0) return;
-
+            dalgarianDoors.Update();
 
             // Unscaled, so slow motion doesn't stretch the timer
             time += Time.unscaledDeltaTime;
@@ -353,17 +354,14 @@ namespace AMP.Network.Client {
         /// Tries to spawn or respawn items that are on the server but not in the clients game world
         /// </summary>
         internal IEnumerator TryRespawningItems() {
-            // Plain fields first, the item checks go through the engine and only need to run for what is left
-            List<ItemNetworkData> unspawned_items = syncData.items.Values.Where(ind => !ind.isSpawning
-                                                                                    && ind.clientsideId <= 0
-                                                                                    && (ind.clientsideItem == null || !ind.clientsideItem.enabled)
-                                                                               ).ToList();
-
-            foreach(ItemNetworkData ind in unspawned_items) {
+            foreach(ItemNetworkData ind in syncData.items.Values) {
+                if(ind.networkedId <= 0 || !ind.spawn.IsDue(Time.unscaledTime)) continue;
+                if(ind.clientsideId > 0 && !ind.isSpawning && !ind.spawn.HasFailed) continue;
+                if(ind.clientsideItem != null && ind.clientsideItem.enabled) continue;
                 SyncHeartbeat();
-                ind.clientsideItem = null;
+                ind.DetachReplica();
                 
-                Spawner.TrySpawnItem(ind, false);
+                Spawner.TrySpawnItem(ind);
 
                 yield return new WaitForSecondsRealtime(Config.LONG_WAIT_DELAY);
             }
@@ -414,15 +412,10 @@ namespace AMP.Network.Client {
         /// Tries to spawn or respawn creatures that are on the server but not in the clients game world
         /// </summary>
         internal IEnumerator TryRespawningCreatures() {
-            List<CreatureNetworkData> unspawned_creatures = syncData.creatures.Values.Where(cnd => !cnd.isSpawning
-                                                                                                && cnd.networkedId > 0
-                                                                                                && !cnd.awaitingDespawn
-                                                                                                && (cnd.creature == null/* || !cnd.creature.enabled*/)
-                                                                                           ).ToList();
-            
-            foreach(CreatureNetworkData cnd in unspawned_creatures) {
+            foreach(CreatureNetworkData cnd in syncData.creatures.Values) {
+                if(cnd.networkedId <= 0 || cnd.awaitingDespawn || !cnd.spawn.IsDue(Time.unscaledTime) || cnd.creature != null) continue;
                 SyncHeartbeat();
-                cnd.creature = null;
+                cnd.DetachReplica();
 
                 Spawner.TrySpawnCreature(cnd);
 
@@ -568,9 +561,10 @@ namespace AMP.Network.Client {
                 NetworkItem networkItem = ind.networkItem; // Only once, the getter does Unity null checks on every access
                 if(networkItem == null) continue;
                 if(!networkItem.IsSending()) continue;
+                networkItem.SyncSlidingGrips();
 
                 networkItem.SendHeldStab();
-                if(networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind)) {
+                if(!ind.awaitingPositionOwnership && (networkItem.SendPenetration() || SyncFunc.hasItemMoved(ind))) {
                     ind.UpdatePositionFromItem();
                     new ItemPositionPacket(ind).SendToServerUnreliable();
                 }
@@ -597,8 +591,9 @@ namespace AMP.Network.Client {
                     }
                 }
 
-                if(SyncFunc.hasCreatureMoved(cnd)) {
+                if((cnd.sendHandoffPose && cnd.creature != null) || SyncFunc.hasCreatureMoved(cnd)) {
                     cnd.UpdatePositionFromCreature();
+                    cnd.sendHandoffPose = false;
                     if(cnd.ragdollPositions != null) {
                         new CreatureRagdollPacket(cnd).SendToServerUnreliable();
                     } else {
@@ -746,7 +741,6 @@ namespace AMP.Network.Client {
 
                 ethnicGroup = creatureEthnicGroup,
 
-                isSpawning = false,
             };
             cnd.UpdatePositionFromCreature();
 
@@ -867,6 +861,14 @@ namespace AMP.Network.Client {
                     ind.UpdateHoldState();
                 }
             }
+        }
+
+        internal void QueueItemGripUpdate(int itemId, ItemHoldingState[] states) {
+            Dispatcher.Enqueue(() => {
+                if(ModManager.clientSync != this || !syncData.items.TryGetValue(itemId, out var item)) return;
+                item.holdingStates = states;
+                item.UpdateHoldState();
+            });
         }
 
         /// <summary>

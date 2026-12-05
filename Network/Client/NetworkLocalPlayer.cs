@@ -9,6 +9,7 @@ namespace AMP.Network.Client {
     internal class NetworkLocalPlayer : NetworkCreature {
 
         internal static NetworkLocalPlayer Instance;
+        private readonly FocusGravitySync focusGravity = new FocusGravitySync();
 
         protected void Awake() {
             creature = Player.currentCreature;
@@ -64,6 +65,7 @@ namespace AMP.Network.Client {
         }
 
         internal new void UnregisterEvents() {
+            if(FocusGravitySync.Available) focusGravity.Detach();
             if(!registeredEvents) return;
             
             foreach (Wearable w in creature.equipment.wearableSlots) {
@@ -80,6 +82,10 @@ namespace AMP.Network.Client {
             registeredEvents = false;
         }
         #endregion
+
+        internal void TrackFocusGravity(Side side) {
+            if(FocusGravitySync.Available) focusGravity.Track(creature?.GetHand(side)?.caster);
+        }
 
         #region Wearable Events
         private void W_OnItemEquippedEvent(Item item) {

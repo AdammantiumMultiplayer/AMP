@@ -203,7 +203,7 @@ namespace AMP.Network.Client.NetworkComponents {
             }
 
             try {
-                caster.ManaUpdate();
+                LightningStunSync.UpdateRemoteCaster(caster);
             } catch(Exception e) {
                 if(casterErrorLogged.Add(caster)) Log.Err(Defines.CLIENT, $"Updating the spell {caster.spellInstance.id} of {playerNetworkData.name} failed: {e}");
             }

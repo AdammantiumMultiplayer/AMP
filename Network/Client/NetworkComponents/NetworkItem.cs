@@ -21,6 +21,8 @@ namespace AMP.Network.Client.NetworkComponents {
         private ItemPenetrationPacket sentPenetration;
         private Ragdoll embeddedRagdoll;
         private bool wasKinematicBeforeEmbedding;
+        private ButtonsAnimator[] gripAnimators;
+        private float nextGripSlideSync = float.PositiveInfinity;
         
         internal void Init(ItemNetworkData itemNetworkData) {
             CaptureKinematicState(); // Before SetOwnership below, UpdateItem makes items of others kinematic
@@ -247,8 +249,10 @@ namespace AMP.Network.Client.NetworkComponents {
 				};
 			}
 
+			gripAnimators = item.GetComponentsInChildren<ButtonsAnimator>(true);
 			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
 				handle.SlidingStateChange += Handle_SlidingStateChange;
+				if(gripAnimators.Length > 0) handle.UnGrabbed += Handle_UnGrabbed;
 			}
 
 			itemNetworkData.clientsideItem.OnSnapEvent += Item_OnSnapEvent;
@@ -275,15 +279,17 @@ namespace AMP.Network.Client.NetworkComponents {
         }
 
 		internal void UnregisterEvents() {
+			if(itemNetworkData?.clientsideItem != null) itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			UnregisterActivation();
 			if(!registeredEvents) return;
 
-			itemNetworkData.clientsideItem.OnDespawnEvent -= Item_OnDespawnEvent;
 			itemNetworkData.clientsideItem.OnTelekinesisGrabEvent -= Item_OnTelekinesisGrabEvent;
 
 			foreach(Handle handle in itemNetworkData.clientsideItem.handles) {
 				handle.SlidingStateChange -= Handle_SlidingStateChange;
+				handle.UnGrabbed -= Handle_UnGrabbed;
 			}
+			nextGripSlideSync = float.PositiveInfinity;
 
 			itemNetworkData.clientsideItem.OnSnapEvent -= Item_OnSnapEvent;
 			itemNetworkData.clientsideItem.OnUnSnapEvent -= Item_OnUnSnapEvent;
@@ -328,7 +334,7 @@ namespace AMP.Network.Client.NetworkComponents {
             if(IsSending()) return;
             
             new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-            itemNetworkData.SetOwnership(true);
+            itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
         }
 
 		// Racks and statues in the level, the holders of creatures and items have their own events (see NetworkCreature)
@@ -360,42 +366,59 @@ namespace AMP.Network.Client.NetworkComponents {
 		}
 
 		private void Handle_SlidingStateChange(RagdollHand ragdollHand, bool sliding, Handle handle, float position, EventTime eventTime) {
-			if(eventTime == EventTime.OnStart) return;
-			if(!IsSending()) return;
-
-			//TODO: Fix
-			//itemNetworkData.axisPosition = position;
-			new ItemSlidePacket(itemNetworkData).SendToServerUnreliable();
+			if(eventTime != EventTime.OnEnd || !IsSending()) return;
+			nextGripSlideSync = Time.unscaledTime;
+			if(!sliding) OnHoldStateChanged();
 		}
+
+        private void Handle_UnGrabbed(RagdollHand hand, Handle handle, EventTime eventTime) {
+            if(eventTime != EventTime.OnEnd) return;
+            foreach(ButtonsAnimator animator in gripAnimators) {
+                if(animator == null || animator.animatedHandle != handle || animator.animatedHand != hand) continue;
+                animator.animatedHand = null;
+                foreach(RagdollHand remaining in handle.handlers) {
+                    if(remaining == null || remaining.grabbedHandle != handle || remaining.poser == null) continue;
+                    animator.animatedHand = remaining;
+                    remaining.poser.globalRatio = false;
+                    break;
+                }
+            }
+        }
         #endregion
-        
+
+        internal void SyncSlidingGrips() {
+            if(float.IsPositiveInfinity(nextGripSlideSync) || Time.unscaledTime < nextGripSlideSync) return;
+            nextGripSlideSync = float.PositiveInfinity;
+            foreach(RagdollHand hand in item.handlers) {
+                if(hand != null && hand.gripInfo?.isSliding == true) {
+                    nextGripSlideSync = Time.unscaledTime + 0.1f;
+                    break;
+                }
+            }
+            OnHoldStateChanged();
+        }
+
         internal bool hasSendedFirstTime = false;
         internal void OnHoldStateChanged() {
-            if(itemNetworkData == null) return;
+            if(itemNetworkData == null || itemNetworkData.applyingHoldState || itemNetworkData.networkedId <= 0) return;
             
             if(itemNetworkData.holdingStates == null) itemNetworkData.holdingStates = new ItemHoldingState[0];
             
             ItemHoldingState[] holdingStates = itemNetworkData.holdingStates;
-            //float axisPosition        = itemNetworkData.axisPosition;
-            
             itemNetworkData.UpdateFromHolder();
-            
-            //if(itemNetworkData.axisPosition != axisPosition) {
-            //    new ItemSlidePacket(itemNetworkData).SendToServerReliable();
-            //}
             
             if(  hasSendedFirstTime
               && ItemHoldingState.Equals(itemNetworkData.holdingStates, holdingStates)) return; // Nothing changed so no need to send it again / Also check if it has even be sent, otherwise send it anyways. Side and Draw Slot have valid default values
             
             if(!IsSending()) {
                 new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-                itemNetworkData.SetOwnership(true);
+                itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
             }
             
             hasSendedFirstTime = true;
             if(itemNetworkData.holdingStates.Length > 0) {  // currently held by a creature
                 new ItemSnapPacket(itemNetworkData).SendToServerReliable();
-            } else if (itemNetworkData.holdingStates.Length > 0 || holdingStates.Length > 0) { // was held by a creature, but now is not anymore
+            } else if(holdingStates.Length > 0) {
                 new ItemUnsnapPacket(itemNetworkData).SendToServerReliable();
             }
             SendHeldStab();
@@ -404,6 +427,7 @@ namespace AMP.Network.Client.NetworkComponents {
         internal void UpdateItem() {
             bool owner = IsSending();
             if(!owner) {
+                nextGripSlideSync = float.PositiveInfinity;
                 sentHeldStab = null;
                 sentPenetration = null;
             }
