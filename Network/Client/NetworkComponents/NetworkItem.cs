@@ -328,7 +328,7 @@ namespace AMP.Network.Client.NetworkComponents {
             if(IsSending()) return;
             
             new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-            itemNetworkData.SetOwnership(true);
+            itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
         }
 
 		// Racks and statues in the level, the holders of creatures and items have their own events (see NetworkCreature)
@@ -389,7 +389,7 @@ namespace AMP.Network.Client.NetworkComponents {
             
             if(!IsSending()) {
                 new ItemOwnerPacket(itemNetworkData.networkedId, true).SendToServerReliable();
-                itemNetworkData.SetOwnership(true);
+                itemNetworkData.SetOwnership(true, awaitingConfirmation: true);
             }
             
             hasSendedFirstTime = true;
