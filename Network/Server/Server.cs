@@ -12,6 +12,7 @@ using Netamite.Server.Definition;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -299,7 +300,9 @@ namespace AMP.Network.Server {
             if (creatureNetworkData.staticOwner && oldOwnerId != 0 && newOwner.ClientId != oldOwnerId) return;
 
             creature_owner[creatureNetworkData.networkedId] = newOwner.ClientId;
-            
+            if(oldOwnerId > 0 && oldOwnerId != newOwner.ClientId)
+                creatureNetworkData.lastOwnershipTransfer = Stopwatch.GetTimestamp();
+
             creatureNetworkData.staticOwner = staticOwner;
 
             netamiteServer.SendTo(newOwner, new CreatureOwnerPacket(creatureNetworkData.networkedId, true, staticOwner));
@@ -369,6 +372,7 @@ namespace AMP.Network.Server {
                                     lock(creature) {
                                         if(!creature_owner.TryGetValue(entry.Key, out int owner) || owner != client.ClientId) continue;
                                         creature_owner[entry.Key] = migrateUser.ClientId;
+                                        creature.lastOwnershipTransfer = Stopwatch.GetTimestamp();
                                         netamiteServer.SendTo(migrateUser, new CreatureOwnerPacket(entry.Key, true));
                                     }
                                 }

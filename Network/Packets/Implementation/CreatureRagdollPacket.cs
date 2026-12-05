@@ -92,12 +92,11 @@ namespace AMP.Network.Packets.Implementation {
         }
 
         public override bool ProcessServer(NetamiteServer server, ClientData client) {
-            if(ModManager.serverInstance.creatures.ContainsKey(creatureId)) {
-                if(ModManager.serverInstance.creature_owner[creatureId] != client.ClientId) return true;
-
-                CreatureNetworkData cnd = ModManager.serverInstance.creatures[creatureId];
-                cnd.Apply(this);
-
+            var session = ModManager.serverInstance;
+            if(!session.creatures.TryGetValue(creatureId, out var creature)) return true;
+            lock(creature) {
+                if(!session.creature_owner.TryGetValue(creatureId, out int owner) || owner != client.ClientId) return true;
+                creature.Apply(this);
                 server.SendToAllExcept(this, client.ClientId);
             }
             return true;
