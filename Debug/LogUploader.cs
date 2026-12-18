@@ -8,6 +8,7 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Networking;
+using AMP.Web;
 
 namespace AMP.Debugging {
 	public static class LogUploader {
@@ -34,14 +35,17 @@ namespace AMP.Debugging {
 				yield break;
 			}
 
-			string serverUrl = ModManager.safeFile.hostingSettings.masterServerUrl.TrimEnd('/');
+			if(!MasterServer.Available) {
+				ShowResult("Log upload failed:\n" + MasterServer.UNAVAILABLE_MESSAGE);
+				yield break;
+			}
 			string username = Uri.EscapeDataString(UserData.CleanUsername(ModManager.safeFile.username) ?? "");
-			string url = $"https://{serverUrl}/upload/playerlog.php?username={username}";
+			string path = $"upload/playerlog.php?username={username}";
 			WWWForm form = new WWWForm();
 			form.AddBinaryData("file", logData, Path.GetFileName(logPath), "text/plain");
 
-			Log.Debug($"Uploading {(uploadPreviousLog ? "previous" : "current")} player log to {url}...");
-			using(UnityWebRequest request = UnityWebRequest.Post(url, form)) {
+			Log.Debug($"Uploading {(uploadPreviousLog ? "previous" : "current")} player log to {MasterServer.Host}/{path}...");
+			using(UnityWebRequest request = MasterServer.Post(path, form)) {
 				yield return request.SendWebRequest();
 				if(request.result == UnityWebRequest.Result.Success) {
 					Log.Info($"Uploaded {(uploadPreviousLog ? "previous" : "current")} player log.");

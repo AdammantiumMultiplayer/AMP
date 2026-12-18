@@ -10,6 +10,7 @@ using AMP.Logging;
 using AMP.Network.Data.Sync;
 using AMP.Network.Packets.Implementation;
 using AMP.Threading;
+using AMP.Web;
 using Netamite.Network.Packet;
 using Netamite.Server.Data;
 using UnityEngine;
@@ -251,8 +252,18 @@ namespace AMP.Network.Data {
                 return;
             }
             
+            string masterServer = MasterServer.Host;
+            if(masterServer == null) {
+                Dispatcher.Enqueue(() => {
+                    Log.Warn(Defines.SERVER, $"Couldn't check global banlist for {ClientName}, no masterserver is available for this build.");
+                });
+                return;
+            }
+            
             try {
-                WebRequest request = WebRequest.Create($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/api/bancheck.php?id={player.uniqueId}");
+                WebRequest request = WebRequest.Create(MasterServer.BuildUrl(masterServer, $"api/bancheck.php?id={player.uniqueId}"));
+                request.Headers["X-AMP-Version"] = Defines.FULL_MOD_VERSION;
+                request.Headers["X-AMP-Build"]   = MasterServer.BuildChannel;
                 HttpWebResponse response = (HttpWebResponse)request.GetResponse();
                 
                 if (response.StatusCode == HttpStatusCode.OK) {

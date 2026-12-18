@@ -19,6 +19,7 @@ using ThunderRoad;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Networking;
+using AMP.Web;
 
 namespace AMP.Overlay {
     internal class GUIManager : MonoBehaviour {
@@ -38,10 +39,11 @@ namespace AMP.Overlay {
 
         internal Rect windowRect = new Rect(Screen.width - 220, Screen.height - 170, 210, 155);
 
-        string title = "<color=#fffb00>" + Defines.MOD_NAME + "</color>";
+        string title = "<color=#fffb00>AMP " + Defines.DISPLAY_VERSION + "</color>";
 
         IEnumerator Start() {
-            using(UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/list.php")) {
+            if(!MasterServer.Available) yield break;
+            using(UnityWebRequest webRequest = MasterServer.Get("list.php")) {
                 yield return webRequest.SendWebRequest();
 
                 switch(webRequest.result) {
@@ -89,9 +91,9 @@ namespace AMP.Overlay {
         private void PopulateWindow(int id) {
             if(ModManager.serverInstance != null) {
                 if(host_port.Length > 1)
-                    title = $"[ Server { Defines.FULL_MOD_VERSION} | Port: { host_port } ]";
+                    title = $"[ Server {Defines.DISPLAY_VERSION} | Port: { host_port } ]";
                 else 
-                    title = $"[ Server {Defines.FULL_MOD_VERSION} ]";
+                    title = $"[ Server {Defines.DISPLAY_VERSION} ]";
 
                 GUILayout.Label($"Players: {ModManager.serverInstance.connectedClients} / {host_maxPlayers}");
                 //GUILayout.Label("Creatures: " + Creature.all.Count + " (Active: " + Creature.allActive.Count + ")");
@@ -117,10 +119,10 @@ namespace AMP.Overlay {
             } else if(ModManager.clientInstance != null) {
 #if STEAM
                 if(ModManager.clientInstance.netclient is SteamClient)
-                    title = $"[ Client { Defines.FULL_MOD_VERSION} @ Steam ]";
+                    title = $"[ Client {Defines.DISPLAY_VERSION} @ Steam ]";
                 else
 #endif
-                    title = $"[ Client {Defines.FULL_MOD_VERSION} @ {join_ip} ]";
+                    title = $"[ Client {Defines.DISPLAY_VERSION} @ {join_ip} ]";
 
                 if(ModManager.clientInstance.netclient.IsConnected) {
                     #if NETWORK_STATS
@@ -139,7 +141,7 @@ namespace AMP.Overlay {
                     ModManager.StopClient();
                 }
             } else {
-                title = "<color=#fffb00>" + Defines.MOD_NAME + "</color>";
+                title = "<color=#fffb00>AMP " + Defines.DISPLAY_VERSION + "</color>";
 
                 if(LevelInfo.IsLoading()) {
                     GUI.Label(new Rect(10, 60, 180, 50), "Wait for the level to finish loading...");

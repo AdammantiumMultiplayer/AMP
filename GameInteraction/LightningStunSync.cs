@@ -32,10 +32,13 @@ namespace AMP.GameInteraction {
                sync.syncData.owningCreatures.Contains(target.networkedId) || LevelInfo.IsLoading()) return;
 
             var data = Catalog.GetData<StatusData>(StatusId, false);
-            if(data == null || StatusManager.Instance?.TryGetStatus(creature, data, out var status) != true ||
-               !(status is Electrocute electrocute)) return;
+            var manager = StatusManager.Instance;
+            if(data == null || manager == null) return;
 
-            float now = Time.time;
+			if(!manager.TryGetStatus(creature, data, out var status) ||
+			   !(status is Electrocute electrocute)) return;
+            
+			float now = Time.time;
             float expiry = FindLocalExpiry(electrocute, source, now);
             if(expiry <= now || expiry <= lastExpiry) return;
             new LightningStunPacket {

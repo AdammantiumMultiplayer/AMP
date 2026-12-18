@@ -29,6 +29,7 @@ using AMP.Network.Data.Sync;
 using AMP.Resources;
 using AMP.GameInteraction;
 using AMP.Network.Packets.Implementation;
+using AMP.Web;
 
 namespace AMP.UI {
 	// Mod Compatibility Checks
@@ -339,8 +340,9 @@ namespace AMP.UI {
 		private IEnumerator CheckModCompatibility(ModInfo mod) {
 			if(mod.compatibilityVotes.CalculateCompatLevel() != ModCompatVotes.CompatibilityLevel.NotChecked) yield break;
 
-			Log.Debug(Defines.AMP, $"Checking Mod Compat {ModManager.safeFile.hostingSettings.masterServerUrl}/api/modcompatcheck.php?name={mod.Name}");
-			using (UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/api/modcompatcheck.php?name={mod.Name}")) {
+			if(!MasterServer.Available) yield break;
+			Log.Debug(Defines.AMP, $"Checking Mod Compat {MasterServer.Host}/api/modcompatcheck.php?name={mod.Name}");
+			using (UnityWebRequest webRequest = MasterServer.Get($"api/modcompatcheck.php?name={mod.Name}")) {
 				yield return webRequest.SendWebRequest();
 
 				if(webRequest.result == UnityWebRequest.Result.Success) {
@@ -382,8 +384,9 @@ namespace AMP.UI {
 					yield break;
 			}
 
-			Log.Debug(Defines.AMP, $"Submitting Mod Compat Vote {ModManager.safeFile.hostingSettings.masterServerUrl}/api/modcompatvote.php?name={mod.Name}&username={UserData.CleanUsername(ModManager.safeFile.username)}&vote_type={vote_text}");
-			using(UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/api/modcompatvote.php?name={mod.Name}&username={UserData.CleanUsername(ModManager.safeFile.username)}&vote_type={vote_text}")) {
+			if(!MasterServer.Available) yield break;
+			Log.Debug(Defines.AMP, $"Submitting Mod Compat Vote {MasterServer.Host}/api/modcompatvote.php?name={mod.Name}&username={UserData.CleanUsername(ModManager.safeFile.username)}&vote_type={vote_text}");
+			using(UnityWebRequest webRequest = MasterServer.Get($"api/modcompatvote.php?name={mod.Name}&username={UserData.CleanUsername(ModManager.safeFile.username)}&vote_type={vote_text}")) {
 				yield return webRequest.SendWebRequest();
 				if(webRequest.result == UnityWebRequest.Result.Success) {
 					mod.compatibilityVotes.votable = false;

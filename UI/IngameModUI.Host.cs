@@ -29,6 +29,7 @@ using AMP.Network.Data.Sync;
 using AMP.Resources;
 using AMP.GameInteraction;
 using AMP.Network.Packets.Implementation;
+using AMP.Web;
 
 namespace AMP.UI {
     // Host pages: hosting through the master server and local hosting
@@ -523,8 +524,13 @@ namespace AMP.UI {
             yield return new WaitForSeconds(1);
 
 
-            Debug.Log($"Getting lobby server list https://{ModManager.safeFile.hostingSettings.masterServerUrl}/host/hostservers.php");
-            using (UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/host/hostservers.php")) {
+            if(!MasterServer.Available) {
+                lobby_servers = new List<LobbyServerInfo>();
+                yield return RebuildHostingList();
+                yield break;
+            }
+            Debug.Log($"Getting lobby server list https://{MasterServer.Host}/host/hostservers.php");
+            using (UnityWebRequest webRequest = MasterServer.Get("host/hostservers.php")) {
                 yield return webRequest.SendWebRequest();
 
                 //Log.Debug(webRequest.downloadHandler.text);
@@ -627,7 +633,7 @@ namespace AMP.UI {
             
             bool levelInfoSuccess = LevelInfo.ReadLevelInfo(out map, out mode, out _);
             
-            using (UnityWebRequest webRequest = UnityWebRequest.Get($"{ lobby_server.address }/run_server?map={map}&mode={mode}&version={Defines.FULL_MOD_VERSION.Replace(" ", "")}&max_players={masterHostMaxPlayerCount}&pvp={(masterHostPvp ? "true" : "false")}")) {
+            using (UnityWebRequest webRequest = MasterServer.AddHeaders(UnityWebRequest.Get($"{ lobby_server.address }/run_server?map={map}&mode={mode}&version={Defines.FULL_MOD_VERSION.Replace(" ", "")}&max_players={masterHostMaxPlayerCount}&pvp={(masterHostPvp ? "true" : "false")}"))) {
                 yield return webRequest.SendWebRequest();
                 
                 switch (webRequest.result) {

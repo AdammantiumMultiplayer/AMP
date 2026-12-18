@@ -29,6 +29,7 @@ using AMP.Network.Data.Sync;
 using AMP.Resources;
 using AMP.GameInteraction;
 using AMP.Network.Packets.Implementation;
+using AMP.Web;
 
 namespace AMP.UI {
     // Serverlist page: list of the master server and the info panel of the selected server
@@ -211,9 +212,13 @@ namespace AMP.UI {
         IEnumerator LoadServerlist() {
             if (lastServerListLoadTime > 0 && lastServerListLoadTime > Time.time - 120) yield break;
 
-            Debug.Log($"Getting server list https://{ModManager.safeFile.hostingSettings.masterServerUrl}/list.php");
             servers.Clear();
-            using (UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/list.php")) {
+            if(!MasterServer.Available) {
+                UpdateServerListDisplay();
+                yield break;
+            }
+            Debug.Log($"Getting server list https://{MasterServer.Host}/list.php");
+            using (UnityWebRequest webRequest = MasterServer.Get("list.php")) {
                 yield return webRequest.SendWebRequest();
 
                 switch (webRequest.result) {

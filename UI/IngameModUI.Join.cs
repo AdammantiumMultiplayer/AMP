@@ -29,6 +29,7 @@ using AMP.Network.Data.Sync;
 using AMP.Resources;
 using AMP.GameInteraction;
 using AMP.Network.Packets.Implementation;
+using AMP.Web;
 
 namespace AMP.UI {
     // Join pages: join by code and direct join by ip
@@ -592,7 +593,11 @@ namespace AMP.UI {
 
         private IEnumerator GetAddressForCode(string code, System.Action<JoinCodeInfo> callback) {
             Log.Debug("Requesting Info for join code " + code);
-            using (UnityWebRequest webRequest = UnityWebRequest.Get($"https://{ModManager.safeFile.hostingSettings.masterServerUrl}/ping/join_code.php?code={code}&version={Defines.FULL_MOD_VERSION.Replace(" ", "")}")) {
+            if(!MasterServer.Available) {
+                callback(new JoinCodeInfo());
+                yield break;
+            }
+            using (UnityWebRequest webRequest = MasterServer.Get($"ping/join_code.php?code={code}&version={Defines.FULL_MOD_VERSION.Replace(" ", "")}")) {
                 yield return webRequest.SendWebRequest();
 
                 Log.Debug(webRequest.downloadHandler.text);

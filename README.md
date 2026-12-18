@@ -16,3 +16,5 @@ I plan on starting completly from scratch once i figured all the stuff out and i
 ## Important Note:
 While you are free to use this code and do changes to it, please make sure that you are not using the official servers hosted by me. While I appreciate any contribution, i don't want other versions of AMP to cause issues with the existing servers.
 So please make sure you change the masterserver-URL to a server you control before redistributing the mod, or to remove the code completly.
+
+Self-built versions of AMP can't use the official masterserver, so make sure to set your own in the settings.

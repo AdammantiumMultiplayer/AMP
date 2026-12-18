@@ -253,17 +253,17 @@ namespace AMP.UI {
                 if(ModManager.serverInstance != null) {
                     #if STEAM
                     if(ModManager.serverInstance.netamiteServer is SteamServer)
-                        info = $"[ Hosting Steam {Defines.FULL_MOD_VERSION} ]";
+                        info = $"[ Hosting Steam {Defines.DISPLAY_VERSION} ]";
                     else
                     #endif
-                        info = $"[ Hosting Server {Defines.FULL_MOD_VERSION} ]";
+                        info = $"[ Hosting Server {Defines.DISPLAY_VERSION} ]";
                 } else if(ModManager.clientInstance != null) {
                     #if STEAM
                     if(ModManager.clientInstance.netclient is SteamClient)
-                        info = $"[ Client {Defines.FULL_MOD_VERSION} @ Steam ]";
+                        info = $"[ Client {Defines.DISPLAY_VERSION} @ Steam ]";
                     else
                     #endif
-                        info = $"[ Client {Defines.FULL_MOD_VERSION} @ {ModManager.guiManager.join_ip}:{ModManager.guiManager.join_port} ]";
+                        info = $"[ Client {Defines.DISPLAY_VERSION} @ {ModManager.guiManager.join_ip}:{ModManager.guiManager.join_port} ]";
                 }
                 serverInfoMessage.text = info;
 

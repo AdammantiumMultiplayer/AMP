@@ -35,6 +35,15 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
+  <!-- Official builds are only made when a (git ignored) ".official" file exists next to this project, or with /p:AmpOfficial=true.
+       Everything else (forks, fresh clones) counts as unofficial and is not allowed to use the official masterserver. See Web/MasterServer.cs -->
+  <PropertyGroup>
+    <AmpOfficial Condition=" '$(AmpOfficial)' == '' And Exists('$(MSBuildProjectDirectory)/.official') ">true</AmpOfficial>
+    <AmpOfficial Condition=" '$(AmpOfficial)' == '' ">false</AmpOfficial>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(AmpOfficial)' == 'true' ">
+    <DefineConstants>$(DefineConstants);OFFICIAL_BUILD</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup>
     <ApplicationIcon>AMP.ico</ApplicationIcon>
   </PropertyGroup>
@@ -342,6 +351,7 @@
     <Compile Include="UI\UIManager.cs" />
     <Compile Include="Useless\NameColorizer.cs" />
     <Compile Include="Useless\SecretLoader.cs" />
+    <Compile Include="Web\MasterServer.cs" />
     <Compile Include="Web\WebSocketInteractor.cs" />
     <Compile Include="Resources\AMPResources.cs" />
     <Compile Include="Resources\AMPResources.Ban.cs">

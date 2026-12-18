@@ -4,3 +4,5 @@ bin
 .vs/
 .vscode/
 mono_crash*
+# Marks local builds as official AMP builds, never commit this
+.official
