@@ -40,7 +40,7 @@ namespace AMP.Data {
             public bool   automaticMapChange       = true;
             public int    maxItemsPerPlayer        = 250;
             public int    maxCreaturesPerPlayer    = 15;
-            public string masterServerUrl          = "amp.adamite.de";
+            public string masterServerUrl          = "master.playamp.eu";
             public bool   allowVoiceChat           = true;
             public byte   baseTickRate             = 10;
             public byte   playerTickRate           = 30;

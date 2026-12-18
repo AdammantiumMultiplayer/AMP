@@ -82,8 +82,8 @@ namespace AMP.UI {
         
         void Start() {
             if(ModManager.safeFile.hostingSettings.masterServerUrl == null || ModManager.safeFile.hostingSettings.masterServerUrl.Length == 0) {
-                ModManager.safeFile.hostingSettings.masterServerUrl = "amp.adamite.de";
-                Log.Warn(Defines.AMP, "No masterserver has been set, falling back to 'amp.adamite.de'.");
+                ModManager.safeFile.hostingSettings.masterServerUrl = "master.playamp.eu";
+                Log.Warn(Defines.AMP, "No masterserver has been set, falling back to 'master.playamp.eu'.");
             }
             
             RectTransform canvasRect = this.GetComponent<RectTransform>();

@@ -13,7 +13,7 @@
 #else
         public static readonly bool   OFFICIAL_BUILD   = false;
 #endif
-        public static readonly string OFFICIAL_MASTER_SERVER = "amp.adamite.de";
+        public static readonly string OFFICIAL_MASTER_SERVER = "master.playamp.eu";
         public static readonly string OFFICIAL_COLOR   = "#3CDC64";
         // Rich text version for the UI, official builds get colored. FULL_MOD_VERSION is what gets sent to servers
         public static readonly string DISPLAY_VERSION  = OFFICIAL_BUILD ? $"<color={OFFICIAL_COLOR}>{FULL_MOD_VERSION}</color>" : FULL_MOD_VERSION;
