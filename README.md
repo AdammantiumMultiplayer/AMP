@@ -18,3 +18,13 @@ While you are free to use this code and do changes to it, please make sure that 
 So please make sure you change the masterserver-URL to a server you control before redistributing the mod, or to remove the code completly.
 
 Self-built versions of AMP can't use the official masterserver, so make sure to set your own in the settings.
+
+**Official servers:** The official AMP servers may only be used with official AMP builds. Modified clients may be blocked without notice.
+
+## License
+AMP is licensed under the [Mozilla Public License 2.0](LICENSE).
+Versions up to commit `d0c7b4e` (December 5, 2026) were released under the Apache License 2.0.
+
+### Third-party code
+- `Libs/Half.cs` - Half-precision float implementation by Ladislav Lang and Joannes Vermorel, free to use without restrictions.
+- `Discord/Lib/` - C# bindings from the [Discord Game SDK](https://discord.com/developers/docs/developer-tools/game-sdk), subject to Discord's terms.
